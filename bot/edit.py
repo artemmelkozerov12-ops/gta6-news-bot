@@ -304,7 +304,7 @@ def banner(main: Path, banner_file: Path, out: Path, cfg: dict, beeps: list | No
           f"[x2]atrim=start={mid},asetpts=PTS-STARTPTS[ab];"
           f"[aa][ba][ab]concat=n=3:v=0:a=1[aout]")
     _run(["-i", str(main), "-i", str(banner_file), "-filter_complex", fc, "-map", "[vout]", "-map", "[aout]",
-          "-c:v", "libx264", "-preset", "medium", "-crf", str(cfg["edit"]["crf"]), "-r", "30", "-c:a", "aac",
+          "-c:v", "libx264", "-preset", "fast", "-crf", str(cfg["edit"]["crf"]), "-r", "30", "-c:a", "aac",
           "-b:a", "160k", "-movflags", "+faststart", "-map_metadata", "-1", str(out)], "баннер")
     log(f"   {out.name}: видео {d:.1f} с + баннер {bd:.1f} с с {mid:.1f} по {mid + bd:.1f} с → итог {duration(out):.1f} с")
     return out

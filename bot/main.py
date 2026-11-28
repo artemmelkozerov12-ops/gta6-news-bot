@@ -177,6 +177,23 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
     return made, False
 
 
+def rotation(todo: list[dict], state: State, cfg: dict) -> list[dict]:
+    """Порядок записей: чередуем стримы, чтобы подряд не шли нарезки с одного (TikTok считает это неуникальным).
+    Сначала свежие (за 2 дня), потом самые просматриваемые старые; стримы последних N нарезок — в конец очереди."""
+    s = cfg["schedule"]
+    recent = [u["vod"] for u in state.used[-int(s.get("rotate", 6)):]]
+    now = utcnow()
+    fresh = [v for v in todo if (now - v["start"]).total_seconds() < 2 * 86400]
+    old = sorted((v for v in todo if v not in fresh), key=lambda v: -(v.get("views") or 0))
+    day = {v["id"]: v["start"].date() for v in todo}
+    busy = {day[i] for i in recent if i in day}  # дни стримов последних нарезок (один день = один стрим, даже из кусков)
+    first, last = [], []
+    for v in fresh + old:
+        (last if day[v["id"]] in busy else first).append(v)
+        busy.add(day[v["id"]])
+    return first + last
+
+
 def run() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--vod", type=int, help="разобрать конкретную запись (id)")
@@ -209,8 +226,8 @@ def run() -> int:
                         if not state.vods.get(str(v["id"]), {}).get("done")]
                 if not todo:
                     log("все записи разобраны — жду новый стрим")
-                for vod in todo:  # новые записи первыми, потом старые
-                    made, tired = process(vod, http, brain, state, cfg, left, send)
+                for vod in rotation(todo, state, cfg):  # каждая нарезка — с другого стрима
+                    made, tired = process(vod, http, brain, state, cfg, 1, send)
                     left -= made
                     push_state()
                     for f in WORK.glob(f"{vod['id']}_*.mp4"):
