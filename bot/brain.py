@@ -72,8 +72,9 @@ class Brain:
         part = self.types.Part.from_bytes(data=video.read_bytes(), mime_type="video/mp4")
         conf = self.types.GenerateContentConfig(system_instruction=system, temperature=0.4,
                                                 response_mime_type="application/json", response_schema=schema)
-        for ci, client in enumerate(self.clients):
-            for m in self.cfg["gemini"]["models"]:
+        # сначала лучшая модель на всех ключах, потом следующая (а не все модели первого ключа подряд)
+        for m in self.cfg["gemini"]["models"]:
+            for ci, client in enumerate(self.clients):
                 key = f"{ci}:{m}"
                 if time.monotonic() < self.rest.get(key, 0):
                     continue

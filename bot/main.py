@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
 import shutil
@@ -134,6 +135,9 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
             continue
         if d is None:
             log("   ⛔ все модели Gemini отдыхают — продолжу позже")
+            if send and not getattr(brain, "warned", False):
+                brain.warned = True
+                telegram.message("⛔ все модели Gemini упёрлись в лимиты — продолжу, когда отдохнут")
             state.save()
             return made, True
         st["next"] += 1
@@ -143,12 +147,18 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
                 r = make(vod, c, d, words, src, brain, state, cfg, st["sent"] + 1)
             except Exception as e:
                 log(f"   ⚠️ монтаж не удался: {e}")
+                if send:
+                    telegram.message(f"⚠️ монтаж не удался ({type(e).__name__}): {html.escape(str(e)[:300])}")
                 r = None
             if r:
                 caps = telegram.captions(d, c, vod, r["beeps"], r["a_abs"], cfg)
                 f = r["files"]
                 ok = telegram.album([(f["tiktok"], caps[0]), (f["instagram"], caps[1]), (f["youtube"], caps[2])]) \
                     if send else True
+                if not ok:
+                    log("   ⚠️ Telegram не принял альбом")
+                    telegram.message(f"⚠️ не смог отправить альбом «{html.escape(d['caption'][:60])}»: "
+                                     f"{html.escape(telegram.last_error)}")
                 if ok:
                     made += 1
                     st["sent"] += 1
@@ -209,6 +219,8 @@ def run() -> int:
                         break
             except Exception as e:
                 log(f"⚠️ ошибка цикла: {type(e).__name__}: {e}")
+                if send:
+                    telegram.message(f"⚠️ ошибка бота ({type(e).__name__}): {html.escape(str(e)[:300])}")
         state.save()
         push_state()
         if time.monotonic() + s["check_minutes"] * 60 > deadline - 30 * 60:
