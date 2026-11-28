@@ -178,20 +178,23 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
 
 
 def rotation(todo: list[dict], state: State, cfg: dict) -> list[dict]:
-    """Порядок записей: чередуем стримы, чтобы подряд не шли нарезки с одного (TikTok считает это неуникальным).
-    Сначала свежие (за 2 дня), потом самые просматриваемые старые; стримы последних N нарезок — в конец очереди."""
+    """Порядок записей для СЛЕДУЮЩЕЙ нарезки. Чередуем: новый стрим → другой → новый → ещё старее → новый → ...
+    (подряд с одного стрима TikTok считает неуникальным). Один день = один стрим, даже если запись из кусков.
+    Старые идём от свежих к старым; дни последних N нарезок — в конец очереди."""
+    if not todo:
+        return []
     s = cfg["schedule"]
-    recent = [u["vod"] for u in state.used[-int(s.get("rotate", 6)):]]
-    now = utcnow()
-    fresh = [v for v in todo if (now - v["start"]).total_seconds() < 2 * 86400]
-    old = sorted((v for v in todo if v not in fresh), key=lambda v: -(v.get("views") or 0))
     day = {v["id"]: v["start"].date() for v in todo}
-    busy = {day[i] for i in recent if i in day}  # дни стримов последних нарезок (один день = один стрим, даже из кусков)
+    newest = max(day.values())
+    new = [v for v in todo if day[v["id"]] == newest]
+    recent = [u["vod"] for u in state.used[-int(s.get("rotate", 6)):]]
+    busy = {day[i] for i in recent if i in day} | {newest}
     first, last = [], []
-    for v in fresh + old:
+    for v in sorted((v for v in todo if day[v["id"]] != newest), key=lambda v: v["start"], reverse=True):
         (last if day[v["id"]] in busy else first).append(v)
         busy.add(day[v["id"]])
-    return first + last
+    last_was_new = bool(state.used) and day.get(state.used[-1]["vod"]) == newest
+    return first + new + last if last_was_new else new + first + last
 
 
 def run() -> int:
@@ -226,14 +229,20 @@ def run() -> int:
                         if not state.vods.get(str(v["id"]), {}).get("done")]
                 if not todo:
                     log("все записи разобраны — жду новый стрим")
-                for vod in rotation(todo, state, cfg):  # каждая нарезка — с другого стрима
-                    made, tired = process(vod, http, brain, state, cfg, 1, send)
+                tired = False
+                while left > 0 and not tired and time.monotonic() < deadline - 30 * 60:
+                    made = 0
+                    for vod in rotation(todo, state, cfg):  # после каждой нарезки — порядок заново
+                        made, tired = process(vod, http, brain, state, cfg, 1, send)
+                        push_state()
+                        for f in WORK.glob(f"{vod['id']}_*.mp4"):
+                            f.unlink(missing_ok=True)
+                        if made or tired or time.monotonic() > deadline - 30 * 60:
+                            break
+                    if not made:
+                        break  # прошли все записи — ничего годного; ждём новый стрим
                     left -= made
-                    push_state()
-                    for f in WORK.glob(f"{vod['id']}_*.mp4"):
-                        f.unlink(missing_ok=True)
-                    if tired or left <= 0 or time.monotonic() > deadline - 30 * 60:
-                        break
+                    todo = [v for v in todo if not state.vods.get(str(v["id"]), {}).get("done")]
             except Exception as e:
                 log(f"⚠️ ошибка цикла: {type(e).__name__}: {e}")
                 if send:
