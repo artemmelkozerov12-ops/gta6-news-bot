@@ -27,9 +27,17 @@ SCHEMA = {
         "hooks_alt": {"type": "array", "items": {"type": "string"}},
         "tiktok_desc": {"type": "string"},
         "youtube_title": {"type": "string"},
+        "series": {"type": "boolean"},
+        "split_at": {"type": "number"},
+        "names": {"type": "array", "items": {"type": "object", "properties": {
+            "name": {"type": "string"}, "at": {"type": "number"}}, "required": ["name", "at"]}},
+        "beats": {"type": "array", "items": {"type": "object", "properties": {
+            "start": {"type": "number"}, "end": {"type": "number"}, "who": {"type": "string"},
+            "what": {"type": "string"}, "power": {"type": "integer"}},
+            "required": ["start", "end", "who", "what", "power"]}},
     },
     "required": ["ok", "score", "why", "story", "hook", "zoom_at", "setup_at", "punch_at", "caption", "hooks_alt",
-                 "tiktok_desc", "youtube_title"],
+                 "tiktok_desc", "youtube_title", "series", "split_at", "names", "beats"],
 }
 
 REVIEW = {
@@ -106,6 +114,10 @@ class Brain:
             for k in ("caption", "tiktok_desc", "youtube_title"):
                 d[k] = fix_letters(str(d.get(k, "")))
             d["hooks_alt"] = [fix_letters(str(h)) for h in d.get("hooks_alt", [])]
+            for x in d.get("beats") or []:
+                x["who"], x["what"] = fix_letters(str(x.get("who", ""))), fix_letters(str(x.get("what", "")))
+            for x in d.get("names") or []:
+                x["name"] = fix_letters(str(x.get("name", "")))
         return d
 
     def review(self, video: Path) -> dict | None:

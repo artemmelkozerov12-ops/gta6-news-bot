@@ -1,5 +1,6 @@
 """Память бота (state.json, коммитится из GitHub Actions): какие записи разобраны, какие моменты уже отправлены.
-Антиповтор: окно не пересекается с отправленным больше чем на 20%, текст не похож (Jaccard по словам > 0.6)."""
+Антиповтор: окно не пересекается с отправленным больше чем на 20%, не та же сцена (≤ 8 мин рядом), текст не похож.
+beats — копилка коротких ярких моментов (2–5 с) для подборок «ТОП-5» и «… core:»; каждый идёт в ролик один раз."""
 from __future__ import annotations
 
 import json
@@ -15,9 +16,11 @@ PATH = ROOT / "state.json"
 class State:
     def __init__(self, d: dict | None = None):
         d = d or {}
-        self.vods: dict = d.get("vods", {})        # id записи → {"done": iso, "sent": n, "checked": n}
-        self.used: list[dict] = d.get("used", [])  # [{vod, a, b, words, ts, title}]
-        self.daily: dict = d.get("daily", {})      # "2026-11-28" (по Киеву) → сколько нарезок отправлено
+        self.vods: dict = d.get("vods", {})        # id записи → {"next", "sent", "done", "cands"}
+        self.used: list[dict] = d.get("used", [])  # [{vod, a, b, words, ts, title, kind}]
+        self.daily: dict = d.get("daily", {})      # "2026-11-28" (по Киеву) → сколько роликов отправлено
+        self.beats: list[dict] = d.get("beats", [])  # [{vod, wa, wb, s, e, who, what, power, ts}]
+        self.comp: dict = d.get("comp", {})        # {"day", "n", "last_kind", "since"} — подборки
 
     @classmethod
     def load(cls) -> "State":
@@ -26,10 +29,10 @@ class State:
     def save(self) -> None:
         month = (utcnow() - timedelta(days=60)).isoformat()
         self.used = [u for u in self.used if u["ts"] >= month]
+        self.beats = [b for b in self.beats if b["ts"] >= month]
         self.daily = dict(sorted(self.daily.items())[-14:])
-        PATH.write_text(json.dumps({"vods": self.vods, "used": self.used, "daily": self.daily}, ensure_ascii=False,
-                                   indent=1),
-                        encoding="utf-8")
+        PATH.write_text(json.dumps({"vods": self.vods, "used": self.used, "daily": self.daily, "beats": self.beats,
+                                    "comp": self.comp}, ensure_ascii=False, indent=1), encoding="utf-8")
 
     @staticmethod
     def _bag(text: str) -> set[str]:
@@ -44,13 +47,33 @@ class State:
                 if inter > 0.2 * min(b - a, u["b"] - u["a"]):
                     return f"пересекается с «{u['title'][:40]}»"
                 # та же сцена обычно тянется несколько минут: рядом (≤ 8 мин) — повтор
-                if abs((a + b) / 2 - (u["a"] + u["b"]) / 2) < 480:
+                if u.get("kind") != "beat" and abs((a + b) / 2 - (u["a"] + u["b"]) / 2) < 480:
                     return f"та же сцена, что «{u['title'][:40]}» (рядом по времени)"
             ub = self._bag(u.get("words", ""))
             if bag and ub and len(bag & ub) / len(bag | ub) > 0.35:
                 return f"текст похож на «{u['title'][:40]}»"
         return ""
 
-    def remember(self, vod: int, a: float, b: float, text: str, title: str) -> None:
+    def taken(self, vod: int, a: float, b: float) -> bool:
+        """Этот кусок уже был в каком-то ролике (история, серия или подборка)?"""
+        return any(u["vod"] == vod and min(b, u["b"]) - max(a, u["a"]) > 0 for u in self.used)
+
+    def remember(self, vod: int, a: float, b: float, text: str, title: str, kind: str = "story") -> None:
         self.used.append({"vod": vod, "a": round(a, 1), "b": round(b, 1), "words": text[:600], "title": title,
-                          "ts": utcnow().isoformat()})
+                          "kind": kind, "ts": utcnow().isoformat()})
+
+    def add_beats(self, vod: int, wa: float, wb: float, beats: list[dict]) -> int:
+        """Положить короткие моменты из куска в копилку (без пересечений с уже лежащими). → сколько добавлено."""
+        n = 0
+        for x in beats:
+            s, e = float(x.get("start", 0)), float(x.get("end", 0))
+            if not (1.5 <= e - s <= 6.5 and 0 <= s and e <= wb - wa + 0.5):
+                continue
+            a, b = wa + s, wa + e
+            if any(y["vod"] == vod and min(b, y["wa"] + y["e"]) - max(a, y["wa"] + y["s"]) > 0 for y in self.beats):
+                continue
+            self.beats.append({"vod": vod, "wa": wa, "wb": wb, "s": round(s, 2), "e": round(e, 2),
+                               "who": str(x.get("who", ""))[:20], "what": str(x.get("what", ""))[:60],
+                               "power": int(x.get("power", 0) or 0), "ts": utcnow().isoformat()})
+            n += 1
+        return n

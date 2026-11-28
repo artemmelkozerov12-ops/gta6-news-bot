@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
-from . import edit, kick, moments, telegram, transcribe
+from . import compile, edit, kick, moments, telegram, transcribe
 from .brain import Brain
 from .media import loudness_track
 from .state import State
@@ -64,9 +64,48 @@ def judge(vod: dict, c: dict, brain: Brain, cfg: dict) -> tuple[dict | None, lis
     return d, words, src
 
 
+def split_series(d: dict, win_dur: float) -> tuple[dict, dict] | None:
+    """Длинная история (30–55 с) → часть 1 (завязка до клиффхэнгера) и часть 2 (хук = конец части 1, потом
+    развязка). None — не серия."""
+    st = sorted((float(x["start"]), float(x["end"])) for x in d.get("story", []))
+    if not d.get("series") or not st:
+        return None
+    s0, e0, sp = max(0.0, st[0][0]), min(win_dur, st[-1][1]), float(d.get("split_at") or 0)
+    if not (28 <= e0 - s0 <= 56 and s0 + 13 <= sp <= e0 - 13):
+        return None
+    d1 = dict(d, story=[{"start": s0, "end": sp}], punch_at=None, zoom_at=None)
+    d2 = dict(d, story=[{"start": sp, "end": e0}], setup_at=None, hook={"start": max(s0, sp - 2.4), "end": sp},
+              hook_outside=True)
+    return d1, d2
+
+
 def make(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, state: State, cfg: dict,
-         n: int) -> dict | None:
-    """План → монтаж → проверка готового ролика глазами зрителя → 3 версии с баннерами. None — не годится."""
+         n: int) -> list[dict]:
+    """Обычная история → 1 ролик; длинная (series) → 2 ролика «часть 1 / часть 2». [] — не годится."""
+    dur = edit.duration(src)
+    parts = split_series(d, dur)
+    if parts:
+        log(f"   📺 серия из 2 частей (клиффхэнгер на {d['split_at']:.0f} с)")
+        p1 = make_one(vod, c, parts[0], words, src, brain, state, cfg, "1", d["caption"].upper(),
+                      "ПРОДОЛЖЕНИЕ — ЧАСТЬ 2", "part1")
+        if p1:
+            p2 = make_one(vod, c, parts[1], words, src, brain, state, cfg, "2", "ЧАСТЬ 2: " + d["caption"].upper(),
+                          "", "none")
+            if p2:
+                p1["label"], p2["label"] = "Часть 1/2", "Часть 2/2"
+                return [p1, p2]
+            for f in p1["files"].values():
+                f.unlink(missing_ok=True)
+        log("   серия не собралась — пробую как обычную историю")
+        d = dict(d, series=False)
+    r = make_one(vod, c, d, words, src, brain, state, cfg, "", d["caption"].upper(), "", "full")
+    return [r] if r else []
+
+
+def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, state: State, cfg: dict,
+             tag: str, caption: str, end_text: str, check: str) -> dict | None:
+    """План → монтаж → проверка готового ролика глазами зрителя → 3 версии с баннерами. None — не годится.
+    check: full — всё (понятно, завязка, развязка, концовка); part1 — понятно и есть завязка; none — без проверки."""
     s = cfg["schedule"]
     p = edit.plan(d, words, cfg, edit.duration(src))
     if not p:
@@ -76,17 +115,23 @@ def make(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, stat
     a_abs, b_abs = c["a"] + p["story"][0][0], c["a"] + p["story"][-1][1]
     text = " ".join(w for w, ws, _ in words if any(a - 0.1 <= ws <= b for a, b in segs))
     why = state.repeat(vod["id"], a_abs, b_abs, text)
-    if why:
+    if why and tag != "2":  # часть 2 — продолжение той же сцены, это не повтор
         log(f"   ⏭ повтор: {why}")
         return None
-    base = f"{vod['start']:%m%d}_{int(c['a'])}"
-    main = edit.render(src, p, d["caption"].upper(), WORK / f"{base}_main.mp4", cfg)
-    # проверка: понятно ли без контекста, есть ли завязка и развязка
-    prx = edit.proxy(main, WORK / f"{base}_main_360.mp4")
-    rv = brain.review(prx)
-    prx.unlink(missing_ok=True)
+    base = f"{vod['start']:%m%d}_{int(c['a'])}{'_p' + tag if tag else ''}"
+    main = edit.render(src, p, caption, WORK / f"{base}_main.mp4", cfg, end_text=end_text,
+                       names=bool(cfg["formats"].get("names")))
+    rv = None
+    if check != "none":  # проверка: понятно ли без контекста, есть ли завязка и развязка
+        prx = edit.proxy(main, WORK / f"{base}_main_360.mp4")
+        rv = brain.review(prx)
+        prx.unlink(missing_ok=True)
     if rv:
-        ok = rv["clear"] and rv["has_setup"] and rv["has_punch"] and rv["ends_well"] and rv["score"] >= s["min_review"]
+        if check == "part1":
+            ok = rv["clear"] and rv["has_setup"] and rv["score"] >= s["min_review"] - 1
+        else:
+            ok = rv["clear"] and rv["has_setup"] and rv["has_punch"] and rv["ends_well"] and \
+                rv["score"] >= s["min_review"]
         log(f"   👀 проверка зрителем: {rv['score']}/10, понятно={rv['clear']}, завязка={rv['has_setup']}, "
             f"развязка={rv['has_punch']}, концовка={rv['ends_well']} — {rv['problem'][:90]}")
         if not ok:
@@ -142,16 +187,21 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
             return made, True
         st["next"] += 1
         log(f"   → {d['score']}/10 [{d['model']}] «{d['caption']}» — {d['why'][:110]}")
+        nb = state.add_beats(vod["id"], c["a"], c["b"], d.get("beats") or [])
+        if nb:
+            log(f"   🧺 в копилку подборок: +{nb} (всего {len(state.beats)})")
         if d["ok"] and d["score"] >= cfg["schedule"]["min_score"]:
             try:
-                r = make(vod, c, d, words, src, brain, state, cfg, st["sent"] + 1)
+                pieces = make(vod, c, d, words, src, brain, state, cfg, st["sent"] + 1)
             except Exception as e:
                 log(f"   ⚠️ монтаж не удался: {e}")
                 if send:
                     telegram.message(f"⚠️ монтаж не удался ({type(e).__name__}): {html.escape(str(e)[:300])}")
-                r = None
-            if r:
+                pieces = []
+            for r in pieces:
                 caps = telegram.captions(d, c, vod, r["beeps"], r["a_abs"], cfg)
+                if r.get("label"):
+                    caps = [f"📺 <b>{r['label']}</b>\n{x}" for x in caps]
                 f = r["files"]
                 ok = telegram.album([(f["tiktok"], caps[0]), (f["instagram"], caps[1]), (f["youtube"], caps[2])]) \
                     if send else True
@@ -159,15 +209,17 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
                     log("   ⚠️ Telegram не принял альбом")
                     telegram.message(f"⚠️ не смог отправить альбом «{html.escape(d['caption'][:60])}»: "
                                      f"{html.escape(telegram.last_error)}")
-                if ok:
-                    made += 1
-                    st["sent"] += 1
-                    state.daily[today(cfg)] = state.daily.get(today(cfg), 0) + 1
-                    state.remember(vod["id"], r["a_abs"], r["b_abs"], r["text"], d["caption"])
-                    log(f"   ✅ {'отправлено' if send else 'готово (в Telegram не шлю)'}: «{d['caption']}»")
-                    if send:
-                        for x in f.values():
-                            x.unlink(missing_ok=True)
+                    break
+                made += 1
+                st["sent"] += 1
+                state.daily[today(cfg)] = state.daily.get(today(cfg), 0) + 1
+                state.remember(vod["id"], r["a_abs"], r["b_abs"], r["text"], d["caption"],
+                               "series" if r.get("label") else "story")
+                log(f"   ✅ {'отправлено' if send else 'готово (в Telegram не шлю)'}: «{d['caption']}» "
+                    f"{r.get('label', '')}")
+                if send:
+                    for x in f.values():
+                        x.unlink(missing_ok=True)
         src.unlink(missing_ok=True)
         state.save()
     if st["next"] >= len(cands) or st["sent"] >= per_vod:
@@ -175,6 +227,52 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
         log(f"   запись разобрана: нарезок {st['sent']}")
     state.save()
     return made, False
+
+
+def comp(http: Http, state: State, cfg: dict, send: bool, force: bool = False) -> int:
+    """Подборка «ТОП-5» или «… CORE:» (чередуем), когда пора: не больше comp_per_day в день и после comp_every
+    историй. → 1, если отправлена."""
+    f, day = cfg["formats"], today(cfg)
+    c = state.comp
+    if c.get("day") != day:
+        c.update(day=day, n=0)
+    if not force and (c["n"] >= int(f["comp_per_day"]) or c.get("since", 0) < int(f["comp_every"])):
+        return 0
+    vods = {v["id"]: v for v in kick.vods(http, cfg["channel"]["slug"])}
+    for kind in (["core", "top"] if c.get("last_kind") == "top" else ["top", "core"]):
+        r = compile.pick(state, vods, cfg, kind)
+        if r:
+            break
+    else:
+        log(f"🧺 для подборки пока мало моментов в копилке ({len(state.beats)}) — коплю дальше")
+        return 0
+    title, sel = r
+    log(f"🎞 подборка «{title}»: " + ", ".join(f"{vods[b['vod']]['start']:%d.%m} {b['who']}" for b in sel))
+    try:
+        res = compile.build(title, sel, vods, cfg)
+    except Exception as e:
+        log(f"   ⚠️ подборка не собралась: {e}")
+        if send:
+            telegram.message(f"⚠️ подборка не собралась ({type(e).__name__}): {html.escape(str(e)[:300])}")
+        c["since"] = 0  # не долбить ту же подборку каждый раз
+        return 0
+    caps = compile.captions(title, sel, vods, res["beeps"])
+    fl = res["files"]
+    ok = telegram.album([(fl["tiktok"], caps[0]), (fl["instagram"], caps[1]), (fl["youtube"], caps[2])]) \
+        if send else True
+    if not ok:
+        telegram.message(f"⚠️ не смог отправить подборку: {html.escape(telegram.last_error)}")
+        return 0
+    for b in sel:
+        state.remember(b["vod"], b["wa"] + b["s"], b["wa"] + b["e"], "", title, "beat")
+    c.update(n=c["n"] + 1, since=0, last_kind=kind)
+    state.daily[day] = state.daily.get(day, 0) + 1
+    log(f"   ✅ {'отправлено' if send else 'готово (в Telegram не шлю)'}: подборка «{title}»")
+    if send:
+        for x in fl.values():
+            x.unlink(missing_ok=True)
+    state.save()
+    return 1
 
 
 def rotation(todo: list[dict], state: State, cfg: dict) -> list[dict]:
@@ -202,6 +300,7 @@ def run() -> int:
     ap.add_argument("--vod", type=int, help="разобрать конкретную запись (id)")
     ap.add_argument("--max", type=int, help="сколько нарезок сделать")
     ap.add_argument("--no-send", action="store_true", help="не слать в Telegram, только файлы в out/")
+    ap.add_argument("--comp", action="store_true", help="собрать подборку из копилки прямо сейчас")
     args = ap.parse_args()
     load_dotenv()
     cfg = load_config()
@@ -210,6 +309,11 @@ def run() -> int:
     brain = Brain(cfg)
     s = cfg["schedule"]
     send = not args.no_send
+
+    if args.comp:
+        comp(http, state, cfg, send, force=True)
+        state.save()
+        return 0
 
     if args.vod:
         vod = next(v for v in kick.vods(http, cfg["channel"]["slug"]) if v["id"] == args.vod)
@@ -242,6 +346,10 @@ def run() -> int:
                     if not made:
                         break  # прошли все записи — ничего годного; ждём новый стрим
                     left -= made
+                    state.comp["since"] = state.comp.get("since", 0) + made
+                    if left > 0:
+                        left -= comp(http, state, cfg, send)  # пора ли подборку «ТОП-5» / «… CORE:»
+                        push_state()
                     todo = [v for v in todo if not state.vods.get(str(v["id"]), {}).get("done")]
             except Exception as e:
                 log(f"⚠️ ошибка цикла: {type(e).__name__}: {e}")

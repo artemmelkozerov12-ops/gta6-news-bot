@@ -54,7 +54,8 @@ def plan(d: dict, words: list, cfg: dict, win_dur: float) -> dict | None:
         merged[-1][1] = min(win_dur, _snap(float(pu) + 1.0, words, False))
     hs, he = float(d["hook"]["start"]), float(d["hook"]["end"])
     lo, hi = merged[0][0], merged[-1][1]
-    if he - hs < 1.0 or he - hs > 4.0 or he < lo or hs > hi:  # хук 1–4 с внутри истории; иначе 2.2 с вокруг панчлайна
+    outside = d.get("hook_outside") and 1.0 <= he - hs <= 4.0  # часть 2 серии: хук — конец части 1
+    if not outside and (he - hs < 1.0 or he - hs > 4.0 or he < lo or hs > hi):  # хук 1–4 с внутри истории
         z = float(d.get("zoom_at") or hi - 1.5)
         z = min(max(z, lo + 1.2), hi - 1.0)
         hs, he = z - 1.2, z + 1.0
@@ -88,7 +89,10 @@ def plan(d: dict, words: list, cfg: dict, win_dur: float) -> dict | None:
     if not merged:
         return None
     zoom = float(d.get("zoom_at") or 0)
-    return {"hook": (hs, he), "story": [tuple(x) for x in merged], "zoom_src": zoom, "total": total()}
+    names = [(str(n.get("name", "")).upper()[:18], float(n.get("at", -1))) for n in d.get("names") or []
+             if str(n.get("name", "")).strip()]
+    return {"hook": (hs, he), "story": [tuple(x) for x in merged], "zoom_src": zoom, "total": total(),
+            "names": names}
 
 
 # ---------- 2. кроп по лицам ----------
@@ -176,19 +180,30 @@ def _esc(p: Path) -> str:
     return str(p).replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
 
 
-def _ass(path: Path, text: str, until: float, cfg: dict) -> None:
+POP = "{\\fad(100,0)\\t(0,220,\\fscx110\\fscy110)\\t(220,450,\\fscx100\\fscy100)}"  # надпись «выпрыгивает»
+
+
+def _ass(path: Path, events: list[tuple[str, str, float, float]], cfg: dict, low: int = 230) -> None:
+    """events: [(стиль, текст, с, по)]. Стили: Hook — мем-подпись сверху; Num — номер в подборке; Name — имя
+    человека (плашка внизу картинки); End — «продолжение» внизу. low — отступ снизу до низа картинки с людьми."""
     e = cfg["edit"]
-    ts = lambda x: f"0:00:{x:05.2f}"
-    text = text.replace("\n", "\\N")
-    path.write_text("\n".join([
+    ts = lambda x: f"{int(x // 3600)}:{int(x % 3600 // 60):02d}:{x % 60:05.2f}"
+    f = e["hook_font"]
+    lines = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {W}", f"PlayResY: {H}", "WrapStyle: 0", "[V4+ Styles]",
         "Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,"
         "StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding",
-        f"Style: Hook,{e['hook_font']},{e['hook_size']},&H0000F0FF,&H0000F0FF,&H00000000,&H90000000,0,0,0,0,"
+        f"Style: Hook,{f},{e['hook_size']},&H0000F0FF,&H0000F0FF,&H00000000,&H90000000,0,0,0,0,"
         "100,100,0,0,1,9,4,8,60,60,70,1",
-        "[Events]", "Format: Layer,Start,End,Style,Effect,Text",
-        f"Dialogue: 0,{ts(0)},{ts(until)},Hook,,{{\\fad(100,0)\\t(0,220,\\fscx110\\fscy110)\\t(220,450,\\fscx100\\fscy100)}}"
-        f"{text}"]), encoding="utf-8")
+        f"Style: Num,{f},150,&H0000F0FF,&H0000F0FF,&H00000000,&H90000000,0,0,0,0,100,100,0,0,1,10,5,2,60,60,30,1",
+        f"Style: Name,{f},76,&H00FFFFFF,&H00FFFFFF,&H000000E6,&H000000E6,0,0,0,0,100,100,3,0,3,16,0,1,50,50,"
+        f"{low + 20},1",
+        f"Style: End,{f},64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,0,0,0,0,100,100,0,0,1,7,3,2,60,60,70,1",
+        "[Events]", "Format: Layer,Start,End,Style,Effect,Text"]
+    for style, text, a, b in events:
+        text = text.replace("\n", "\\N")
+        lines.append(f"Dialogue: 0,{ts(a)},{ts(b)},{style},,{POP}{text}")
+    path.write_text("\n".join(lines), encoding="utf-8")
 
 
 def _segments(p: dict) -> list[tuple[float, float]]:
@@ -211,16 +226,53 @@ def timeline_map(p: dict, sp: float):
 
 
 # ---------- 2. основной монтаж ----------
-def render(src: Path, p: dict, caption: str, out: Path, cfg: dict) -> Path:
+def _geom(cfg: dict) -> tuple[int, int]:
+    fh = round(SRC_H * W / int(cfg["edit"]["crop_w"]) / 2) * 2  # высота картинки после кропа (810 → 1440)
+    top = max(0, (H - fh) // 2 + 40)                            # чуть ниже центра: сверху место под мем-подпись
+    return fh, top
+
+
+def render(src: Path, p: dict, caption: str, out: Path, cfg: dict, end_text: str = "",
+           names: bool = False) -> Path:
+    """История: хук (с мем-подписью) → вспышка + whoosh → история; на панчлайне зум + «бум» + тряска.
+    end_text — надпись в последние 2 с («ПРОДОЛЖЕНИЕ — ЧАСТЬ 2»); names — плашки с именами (проба)."""
+    sp = float(cfg["edit"]["speed"])
+    segs = _segments(p)
+    hd = (segs[0][1] - segs[0][0]) / sp
+    total = sum(t - s for s, t in segs) / sp
+    tm = timeline_map(p, sp)
+    z0 = tm(p["zoom_src"]) if p.get("zoom_src") else None
+    if z0 is None or z0 < hd + 0.3:
+        z0 = min(total - 2.0, hd + (total - hd) * 0.7)
+    events = [("Hook", caption, 0.0, hd)]
+    if names:
+        seen = set()
+        for name, at in p.get("names", []):
+            t = tm(at)
+            if t is None:  # Gemini часто промахивается на пару секунд — ближайшая точка истории, если ≤ 6 с
+                near = min(((abs(at - x), x) for a, b in p["story"] for x in (a + 0.3, b - 2.0)), default=(99, 0))
+                t = tm(near[1]) if near[0] <= 6 else None
+            if t is not None and t <= hd + 0.3 and tm(at, False) is not None:
+                t = hd + 0.3  # сразу после хука, если человек говорит в самом начале истории
+            if t is not None and t > hd + 0.2 and name not in seen and t < total - 1.0:
+                seen.add(name)
+                events.append(("Name", name, t, min(total, t + 1.8)))
+    if end_text:
+        events.append(("End", end_text, max(hd, total - 2.0), total))
+    return _compose([(src, s, t) for s, t in segs], out, cfg, events, [hd], z0)
+
+
+def _compose(segs: list[tuple[Path, float, float]], out: Path, cfg: dict, events: list, cuts: list[float],
+             z0: float | None) -> Path:
+    """Общий монтаж из кусков (файл, с, по): кроп по лицам на размытом фоне, вспышка + whoosh на стыках cuts,
+    на z0 — пуш-зум, тряска и «бум», надписи events, цвет, громкость."""
     e = cfg["edit"]
     sp, cw = float(e["speed"]), int(e["crop_w"])
-    fh = round(SRC_H * W / cw / 2) * 2            # высота картинки после кропа (810 → 1440)
-    top = max(0, (H - fh) // 2 + 40)               # чуть ниже центра: сверху место под мем-подпись
-    segs = _segments(p)
+    fh, top = _geom(cfg)
     ins, fc = [], []
-    for s, t in segs:
+    for src, s, t in segs:
         ins += ["-ss", f"{s:.3f}", "-t", f"{t - s:.3f}", "-i", str(src)]
-    for i, (s, t) in enumerate(segs):
+    for i, (src, s, t) in enumerate(segs):
         d = (t - s) / sp
         x = _x_expr(track_x(src, s, t, cw), sp)
         fc.append(f"[{i}:v]setpts=(PTS-STARTPTS)/{sp},fps=30,crop={cw}:{SRC_H}:x='{x}':y=0,split=2[a{i}][b{i}]")
@@ -232,25 +284,37 @@ def render(src: Path, p: dict, caption: str, out: Path, cfg: dict) -> Path:
                   f"afade=t=in:d=0.03,afade=t=out:st={max(d - 0.04, 0):.3f}:d=0.04[au{i}]")
     n = len(segs)
     fc.append("".join(f"[v{i}][au{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[vc][ac]")
-    hd = (segs[0][1] - segs[0][0]) / sp
-    total = sum(t - s for s, t in segs) / sp
-    fc.append(f"[vc]eq=brightness='min(1,max(0,1-abs(t-{hd:.3f})/0.12)*1.1)':eval=frame,"
+    flash = "+".join(f"max(0,1-abs(t-{c:.3f})/0.12)" for c in cuts) or "0"
+    fc.append(f"[vc]eq=brightness='min(1,({flash})*1.1)':eval=frame,"
               f"eq=contrast=1.07:saturation=1.15:gamma=0.97,unsharp=5:5:0.55,vignette=PI/6,noise=alls=3:allf=t[vg]")
-    z0 = timeline_map(p, sp)(p["zoom_src"]) if p.get("zoom_src") else None
-    if z0 is None or z0 < hd + 0.3:
-        z0 = min(total - 2.0, hd + (total - hd) * 0.7)
-    pul = f"min(clip((t-{z0:.2f})/0.22,0,1),clip(({z0 + 1.6:.2f}-t)/0.35,0,1))"
-    Z = f"(1+{float(e['zoom'])}*{pul})"
     fy = top + fh / 2  # зумим в центр картинки с людьми
+    if z0 is not None:
+        pul = f"min(clip((t-{z0:.2f})/0.22,0,1),clip(({z0 + 1.6:.2f}-t)/0.35,0,1))"
+        Z = f"(1+{float(e['zoom'])}*{pul})"
+        # тряска 0,35 с сразу после удара зума (кадр уже увеличен — есть запас по краям)
+        sh = f"between(t,{z0 + 0.12:.2f},{z0 + 0.47:.2f})*{int(e.get('shake', 14))}"
+        cx = f"clip((iw-{W})/2+{sh}*sin(t*97),0,iw-{W})"
+        cy = f"clip({fy:.0f}*{Z}-{fy:.0f}+{sh}*cos(t*83),0,ih-{H})"
+    else:
+        Z, cx, cy = "1", f"(iw-{W})/2", "0"
     ass = out.with_suffix(".ass")
-    _ass(ass, caption, hd, cfg)
+    _ass(ass, events, cfg, low=H - top - fh)
     fc.append(f"[vg]scale=w='trunc({W}*{Z}/2)*2':h='trunc({H}*{Z}/2)*2':eval=frame,"
-              f"crop={W}:{H}:x='(iw-{W})/2':y='min(max(0,{fy:.0f}*{Z}-{fy:.0f}),ih-{H})',"
+              f"crop={W}:{H}:x='{cx}':y='{cy}',"
               f"ass='{_esc(ass)}':fontsdir='{_esc(ROOT / 'assets' / 'fonts')}',format=yuv420p[vf]")
-    ms = int(max(hd - 0.3, 0) * 1000)
-    fc.append(f"anoisesrc=d=0.6:c=pink:a=0.45,highpass=f=400,afade=t=in:d=0.3,afade=t=out:st=0.3:d=0.3,"
-              f"adelay={ms}|{ms},aformat=sample_rates=44100:channel_layouts=stereo[wh]")
-    fc.append(f"[ac][wh]amix=inputs=2:duration=first:normalize=0,loudnorm=I={e['loudness']}:TP=-1.5[ao]")
+    fx = []
+    for k, c in enumerate(cuts):  # whoosh на каждом стыке
+        ms = int(max(c - 0.3, 0) * 1000)
+        fc.append(f"anoisesrc=d=0.6:c=pink:a=0.45,highpass=f=400,afade=t=in:d=0.3,afade=t=out:st=0.3:d=0.3,"
+                  f"adelay={ms}|{ms},aformat=sample_rates=44100:channel_layouts=stereo[wh{k}]")
+        fx.append(f"[wh{k}]")
+    if z0 is not None and e.get("boom", True):  # «бум» на панчлайне: низкий удар, свой синтез (без чужих звуков)
+        ms = int(max(z0, 0) * 1000)
+        fc.append(f"aevalsrc='0.9*sin(2*PI*(48+90*exp(-t*14))*t)*exp(-t*3.5)':d=1.3:s=44100,"
+                  f"aformat=sample_rates=44100:channel_layouts=stereo,adelay={ms}|{ms}[bm]")
+        fx.append("[bm]")
+    fc.append(f"[ac]{''.join(fx)}amix=inputs={1 + len(fx)}:duration=first:normalize=0,"
+              f"loudnorm=I={e['loudness']}:TP=-1.5[ao]")
     _run(ins + ["-filter_complex", ";".join(fc), "-map", "[vf]", "-map", "[ao]", "-c:v", "libx264", "-preset",
                 "medium", "-crf", str(e["crf"]), "-r", "30", "-c:a", "aac", "-b:a", "160k", "-ar", "44100",
                 "-movflags", "+faststart", "-map_metadata", "-1", str(out)], "монтаж")
@@ -260,22 +324,35 @@ def render(src: Path, p: dict, caption: str, out: Path, cfg: dict) -> Path:
 
 def bleeps(p: dict, words: list, cfg: dict) -> list[tuple[float, float, str]]:
     """Где пикать мат в готовом видео (до баннера): [(начало, конец, слово)]."""
+    return bleeps_parts([(a, b, words) for a, b in _segments(p)], cfg)
+
+
+def bleeps_parts(parts: list[tuple[float, float, list]], cfg: dict) -> list[tuple[float, float, str]]:
+    """parts: куски видео по порядку (с, по, слова этого куска со временем его файла) → где пикать."""
     rx = re.compile(cfg["profanity"])
     sp, pad = float(cfg["edit"]["speed"]), float(cfg["edit"]["bleep_pad"])
-    out = []
-    offs, t = [], 0.0
-    for a, b in _segments(p):
-        offs.append((a, b, t))
-        t += (b - a) / sp
-    for w, ws, we in words:
-        clean = re.sub(r"[^\w*]", "", w.lower())
-        if not clean or not (rx.match(clean) or "*" in clean):
-            continue
-        for a, b, off in offs:  # слово может попасть и в хук, и в историю — пикаем везде
-            if a - 0.05 <= ws and we <= b + 0.05:
+    out, off = [], 0.0
+    for a, b, words in parts:
+        for w, ws, we in words:  # слово может попасть и в хук, и в историю — пикаем везде
+            clean = re.sub(r"[^\w*]", "", w.lower())
+            if clean and (rx.match(clean) or "*" in clean) and a - 0.05 <= ws and we <= b + 0.05:
                 s = off + (ws - a) / sp - pad
                 out.append((max(0.0, s), s + max((we - ws) / sp, 0.3) + 2 * pad, w))
+        off += (b - a) / sp
     return out
+
+
+def compilation(beats: list[tuple[Path, float, float]], title: str, out: Path, cfg: dict) -> Path:
+    """Подборка «ТОП-5» / «… core:»: короткие моменты подряд, мем-заголовок сверху всё время, номера внизу
+    (5 → 1, самый сильный последним), вспышка + whoosh на стыках, «бум» на последнем."""
+    sp = float(cfg["edit"]["speed"])
+    lens = [(t - s) / sp for _, s, t in beats]
+    starts = [sum(lens[:i]) for i in range(len(lens))]
+    total = sum(lens)
+    events = [("Hook", title, 0.0, total)]
+    for i, st in enumerate(starts):
+        events.append(("Num", f"#{len(beats) - i}", st, st + lens[i]))
+    return _compose(beats, out, cfg, events, starts[1:], starts[-1] + min(0.8, lens[-1] / 3))
 
 
 # ---------- 3. баннер посередине ----------
