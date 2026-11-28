@@ -1,0 +1,84 @@
+[23:24:43] 🎬 «Вася впукав Банку Рев ( Настя повернулась) Завтра буде Юля на стрімі» (28.11, 4.2 ч) — уже сделано 0
+[23:24:43] 🔎 [8/10] 2:28:50–2:31:20 (клипов зрителей: 12)
+[23:24:48] Whisper: загружаю модель base
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[0;93m2026-11-28 23:24:50.905734117 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+[23:25:59]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[23:27:10]    (Whisper 46 с, Gemini 96 с)
+[23:27:10]    → 8/10 [gemini-3.8-flash] «ЩО ВІН ТАМ РОБИТЬ ЗЗАДУ» — Дівчата помічають неадекватну дію на задньому плані й заливаються сміхом, а Колотай обертається і зривається н
+[23:27:10]    🧺 в копилку подборок: +2 (всего 6)
+[23:30:17]    Gemini gemini-3.8-flash (ключ 2): HTTP 504 — отдыхает 20 мин
+[23:30:17]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[23:30:21]    👀 проверка зрителем: 7/10, понятно=True, завязка=True, развязка=True, концовка=True — нет
+[23:30:21] Whisper: загружаю модель medium
+[23:31:11]    1128_8930_tiktok.mp4: видео 22.0 с + баннер 4.4 с с 13.2 по 17.6 с → итог 26.4 с
+[23:31:33]    1128_8930_instagram.mp4: видео 22.0 с + баннер 4.4 с с 13.2 по 17.6 с → итог 26.4 с
+[23:31:55]    1128_8930_youtube.mp4: видео 22.0 с + баннер 4.4 с с 13.2 по 17.6 с → итог 26.4 с
+[23:31:55] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
+Traceback (most recent call last):
+  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 340, in run
+    made, tired = process(vod, http, brain, state, cfg, 1, send)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 206, in process
+    ok = telegram.album([(f["tiktok"], caps[0]), (f["instagram"], caps[1]), (f["youtube"], caps[2])]) \
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 67, in album
+    r = httpx.post(_api("sendMediaGroup"), data={"chat_id": _chat(), "media": json.dumps(media)}, files=files,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_api.py", line 304, in post
+    return request(
+           ^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_api.py", line 109, in request
+    return client.request(
+           ^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_client.py", line 812, in request
+    request = self.build_request(
+              ^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_client.py", line 366, in build_request
+    url = self._merge_url(url)
+          ^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_client.py", line 396, in _merge_url
+    merge_url = URL(url)
+                ^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_urls.py", line 117, in __init__
+    self._uri_reference = urlparse(url, **kwargs)
+                          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_urlparse.py", line 229, in urlparse
+    raise InvalidURL(error)
+httpx.InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 368, in <module>
+    raise SystemExit(run())
+                     ^^^^^
+  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 357, in run
+    telegram.message(f"⚠️ ошибка бота ({type(e).__name__}): {html.escape(str(e)[:300])}")
+  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 26, in message
+    r = httpx.post(_api("sendMessage"), data={"chat_id": _chat(), "text": text, "parse_mode": "HTML",
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_api.py", line 304, in post
+    return request(
+           ^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_api.py", line 109, in request
+    return client.request(
+           ^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_client.py", line 812, in request
+    request = self.build_request(
+              ^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_client.py", line 366, in build_request
+    url = self._merge_url(url)
+          ^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_client.py", line 396, in _merge_url
+    merge_url = URL(url)
+                ^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_urls.py", line 117, in __init__
+    self._uri_reference = urlparse(url, **kwargs)
+                          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_urlparse.py", line 229, in urlparse
+    raise InvalidURL(error)
+httpx.InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
+
