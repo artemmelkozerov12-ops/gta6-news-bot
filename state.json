@@ -6064,7 +6064,17 @@
   "710d6a6b17d02dea": "2026-11-28T18:21:56.597064+00:00",
   "c56eaffd77003e7c": "2026-11-28T18:21:57.824002+00:00",
   "d8197286184f4b10": "2026-11-28T18:21:59.083877+00:00",
-  "3dbe6dd35eb69e12": "2026-11-28T18:22:00.083281+00:00"
+  "3dbe6dd35eb69e12": "2026-11-28T18:22:00.083281+00:00",
+  "fda4b850eaa64bc3": "2026-11-28T18:37:22.566089+00:00",
+  "747f68688cff10aa": "2026-11-28T18:37:22.566157+00:00",
+  "a32789235cfb34e5": "2026-11-28T18:37:23.963765+00:00",
+  "9832904ad0590e46": "2026-11-28T18:37:25.722404+00:00",
+  "a26c2e4c8e046228": "2026-11-28T18:37:27.028869+00:00",
+  "9d7bc1967adc5784": "2026-11-28T18:37:28.147099+00:00",
+  "b9ce5c3bbbc8fd15": "2026-11-28T18:37:29.387221+00:00",
+  "ab3c98175b069a89": "2026-11-28T18:37:30.415264+00:00",
+  "018e8daa7af925f1": "2026-11-28T18:37:31.532016+00:00",
+  "a8bc747e9b112baf": "2026-11-28T18:37:32.740122+00:00"
  },
  "titles": {
   "33509a619c5ae271": "2026-11-17T20:46:42.130550+00:00",
@@ -10249,7 +10259,16 @@
   "3ecb068c65c2c8de": "2026-11-28T18:21:56.597064+00:00",
   "bdccc80d461e77b5": "2026-11-28T18:21:57.824002+00:00",
   "d5c439cc17c84d8e": "2026-11-28T18:21:59.083877+00:00",
-  "b15653c617a81ce8": "2026-11-28T18:22:00.083281+00:00"
+  "b15653c617a81ce8": "2026-11-28T18:22:00.083281+00:00",
+  "17f608ff72f954e5": "2026-11-28T18:37:22.566089+00:00",
+  "83e175c88d687518": "2026-11-28T18:37:25.722404+00:00",
+  "4f408dd54ea17181": "2026-11-28T18:37:23.963765+00:00",
+  "5987e05519f55688": "2026-11-28T18:37:27.028869+00:00",
+  "c7932872f3e62fc5": "2026-11-28T18:37:28.147099+00:00",
+  "06c59016c2437b7f": "2026-11-28T18:37:29.387221+00:00",
+  "6c3ae7fdfa398bec": "2026-11-28T18:37:30.415264+00:00",
+  "c983f7a598a17ba0": "2026-11-28T18:37:31.532016+00:00",
+  "cbd0c5c461b323ea": "2026-11-28T18:37:32.740122+00:00"
  },
  "recent": [
   {
@@ -17171,6 +17190,86 @@
    "status": "skipped",
    "ts": "2026-11-28T18:22:00.083392+00:00",
    "card_title": ""
+  },
+  {
+   "title": "New GTA 6 money glitch earns you $1M in less than 5 minutes, but Rockstar will probably fix it ASAP",
+   "source": "Google News (EN)",
+   "trust": "rumor",
+   "status": "dup",
+   "ts": "2026-11-28T18:37:22.566126+00:00",
+   "card_title": ""
+  },
+  {
+   "title": "How to Find the Pegassi Gold Rush Tempesta in GTA 6—Blinged Up Vehicle Locations",
+   "source": "Google News (EN)",
+   "trust": "rumor",
+   "status": "dup",
+   "ts": "2026-11-28T18:37:22.566204+00:00",
+   "card_title": ""
+  },
+  {
+   "title": "GTA 6 money glitch earns you $1M in 5 minutes, but it's so easy it'll probably be fixed soon",
+   "source": "PC Gamer",
+   "trust": "high",
+   "status": "skipped",
+   "ts": "2026-11-28T18:37:24.561890+00:00",
+   "card_title": ""
+  },
+  {
+   "title": "How to Find the Pegassi Gold Rush Tempesta in GTA 6—Blinged Up Vehicle Locations",
+   "source": "Insider Gaming",
+   "trust": "medium",
+   "status": "skipped",
+   "ts": "2026-11-28T18:37:25.722525+00:00",
+   "card_title": ""
+  },
+  {
+   "title": "Some PS5 players are noticing worse visuals in GTA 6 after the latest patch",
+   "source": "Google News (EN)",
+   "trust": "rumor",
+   "status": "skipped",
+   "ts": "2026-11-28T18:37:27.029006+00:00",
+   "card_title": ""
+  },
+  {
+   "title": "How To Unlock Permanent Health, Stamina, And Focus Buffs In GTA 6",
+   "source": "Google News (EN)",
+   "trust": "rumor",
+   "status": "skipped",
+   "ts": "2026-11-28T18:37:28.147231+00:00",
+   "card_title": ""
+  },
+  {
+   "title": "Retailers Can’t Keep Up With PS5 Demand Following GTA 6's Launch",
+   "source": "Google News (EN)",
+   "trust": "rumor",
+   "status": "skipped",
+   "ts": "2026-11-28T18:37:29.387361+00:00",
+   "card_title": ""
+  },
+  {
+   "title": "How to Whistle in GTA 6 and Distract Guards",
+   "source": "Google News (EN)",
+   "trust": "rumor",
+   "status": "skipped",
+   "ts": "2026-11-28T18:37:30.415409+00:00",
+   "card_title": ""
+  },
+  {
+   "title": "All Secret Tattoos From Magazines In GTA 6",
+   "source": "Google News (EN)",
+   "trust": "rumor",
+   "status": "skipped",
+   "ts": "2026-11-28T18:37:31.532153+00:00",
+   "card_title": ""
+  },
+  {
+   "title": "Even reducing the resolution to 50% on the base PS5 in GTA 6 does not provide 30 FPS",
+   "source": "Google News (EN)",
+   "trust": "rumor",
+   "status": "skipped",
+   "ts": "2026-11-28T18:37:32.740246+00:00",
+   "card_title": ""
   }
  ],
  "queue": [
@@ -17417,37 +17516,6 @@
    "queued_at": "2026-11-28T08:04:15.975146+00:00",
    "moderation": "pending",
    "draft_msg_id": 219
-  },
-  {
-   "item": {
-    "title": "Секрет управления автомобилями в GTA VI раскрыт. Rockstar привлекла профессионала",
-    "link": "https://ixbt.games/news/2026/11/28/sekret-upravleniia-avtomobiliami-v-gta-vi-raskryt-rockstar-privlekla-professionala.html",
-    "summary": "В GTA VI обнаружили связь с Gran Turismo. Sony и Rockstar нашли способ сделать управление автомобилями невероятным.",
-    "published": "2026-11-28T06:21:00+00:00",
-    "source": "iXBT.games",
-    "site_name": "iXBT.games",
-    "trust": "medium",
-    "text": "В GTA VI обнаружили связь с Gran Turismo. Sony и Rockstar нашли способ сделать управление автомобилями невероятным.\nВпечатляющая физика автомобилей в GTA VI появилась не случайно: Rockstar привлекла к разработке специалиста по гоночным симуляторам, который ранее выступал в чемпионате Gran Turismo.\nРечь о Льюисе Бентли, финалисте чемпионата GT World Series 2018 года. В удалённом впоследствии видео на YouTube, которое успел сохранить портал GT Planet, он рассказал, что последние три с половиной года работал в команде, отвечающей за физику автомобилей в GTA VI. Бентли даже пошутил, что помог добавить в название Grand Theft Auto настоящее «Auto». Также он тепло отозвался о коллегах, вместе с которыми совершенствовал поведение машин на дорогах.\nУвлечение автоспортом в шотландской студии Rockstar North давно не секрет. Четыре года назад команда из Эдинбурга выставила собственный экипаж на настоящую 24-часовую гонку на знаменитой трассе Нюрбургринг и одержала победу. Одним из пилотов был технический директор Бен Лайонс, отвечающий за физику в новой GTA. Его опыт реальных гонок в сочетании с экспертизой специалиста по Gran Turismo позволил добиться впечатляющего результата.\nУправление автомобилями в GTA VI действительно получилось удачным. Машины не такие тяжёлые и валкие, как в GTA IV, но и не напоминают игрушки, намертво приклеенные к асфальту, как в аркадной GTA V. Каждый класс автомобилей ведёт себя по-своему, а тюнинг заметно влияет на поведение в поворотах. Отдельно отмечаются вибрации контроллера DualSense, позволяющие буквально ощущать пальцами, как шины теряют или восстанавливают сцепление с разными покрытиями.\nНе пропускайте наши новостиДобавьте сайт в предпочитаемые источники, чтобы видеть нас чащеДобавить в Google",
-    "extra": {
-     "image": "https://media.ixbt.games/fit-in/1600x1200/jpeg/ixbt-images/1747245/522da573-75b5-4b8e-88e6-6a544385ebf2.jpg"
-    }
-   },
-   "verdict": {
-    "type": "confirmed",
-    "importance": 7,
-    "post": "🏎️ Секрет автофизики GTA 6: Rockstar наняла ПРОФИ из Gran Turismo\n\nОказывается, над рулёжкой в игре три с половиной года пахал Льюис Бентли — финалист киберспортивного чемпионата GT! Разрабы завезли идеальный баланс между утюгами из четвёрки и приклейками из пятёрки, а отдача на DualSense — чистая пушка.",
-    "card_title": "СЕКРЕТ ФИЗИКИ МАШИН В GTA 6",
-    "reason": "Подтверждённый факт от medium‑источника, интересен фанатам физики машин",
-    "duplicate": false,
-    "corroborated": false,
-    "duplicate_of": "",
-    "corroborated_by": "",
-    "guide": false,
-    "model": "groq:openai/gpt-oss-120b → gemini:gemini-3.5-flash"
-   },
-   "queued_at": "2026-11-28T06:31:01.961035+00:00",
-   "moderation": "pending",
-   "draft_msg_id": 217
   },
   {
    "item": {
