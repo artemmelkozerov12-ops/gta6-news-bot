@@ -12,7 +12,7 @@ import httpx
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-SECRET_NAMES = ("TELEGRAM_BOT_TOKEN", "GEMINI_API_KEY", "GROQ_API_KEY",
+SECRET_NAMES = ("TELEGRAM_BOT_TOKEN", "GEMINI_API_KEY", "GEMINI_API_KEY_2", "GROQ_API_KEY",
                 "TWITCH_CLIENT_ID", "TWITCH_CLIENT_SECRET", "YOUTUBE_API_KEY",
                 "GEMINI_API_KEY_2", "MISTRAL_API_KEY", "OPENROUTER_API_KEY")
 
@@ -55,7 +55,7 @@ def push_state(message: str = "state: обновление [skip ci]") -> bool:
 
     if os.getenv("GITHUB_ACTIONS") != "true":
         return False
-    git = ["git", "-c", "user.name=gta6-news-bot", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"]
+    git = ["git", "-c", "user.name=kalatay-clips-bot", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"]
     try:
         if subprocess.run(git + ["diff", "--quiet", "--", "state.json"]).returncode == 0:
             return True

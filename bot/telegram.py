@@ -1,0 +1,71 @@
+"""Отправка в Telegram (без кнопок): альбом из 3 видео — TikTok, Instagram Reels, YouTube Shorts (запикано),
+у каждого своя подпись. Текст описания — в <code>, чтобы копировался тапом."""
+from __future__ import annotations
+
+import html
+import json
+import os
+from pathlib import Path
+
+import httpx
+
+from .util import log
+
+LIMIT = 49 * 1024 * 1024  # Bot API принимает файлы до 50 МБ
+
+
+def _api(method: str) -> str:
+    return f"https://api.telegram.org/bot{os.environ['TELEGRAM_BOT_TOKEN']}/{method}"
+
+
+def _chat() -> str:
+    return os.environ["TELEGRAM_ADMIN_ID"]
+
+
+def message(text: str) -> None:
+    r = httpx.post(_api("sendMessage"), data={"chat_id": _chat(), "text": text, "parse_mode": "HTML",
+                                               "disable_web_page_preview": "true"}, timeout=60)
+    if r.status_code != 200:
+        log(f"Telegram sendMessage: HTTP {r.status_code} {r.text[:200]}")
+
+
+def album(items: list[tuple[Path, str]]) -> bool:
+    """items: [(видео, подпись HTML)] — одним сообщением-альбомом."""
+    files, media = {}, []
+    for i, (p, cap) in enumerate(items):
+        if p.stat().st_size > LIMIT:
+            log(f"   {p.name} больше 50 МБ — Telegram не примет")
+            return False
+        files[f"f{i}"] = (p.name, p.open("rb"), "video/mp4")
+        media.append({"type": "video", "media": f"attach://f{i}", "caption": cap[:1024], "parse_mode": "HTML",
+                      "supports_streaming": True, "width": 1080, "height": 1920})
+    try:
+        r = httpx.post(_api("sendMediaGroup"), data={"chat_id": _chat(), "media": json.dumps(media)}, files=files,
+                       timeout=600)
+    finally:
+        for f in files.values():
+            f[1].close()
+    if r.status_code != 200:
+        log(f"Telegram sendMediaGroup: HTTP {r.status_code} {r.text[:300]}")
+        return False
+    return True
+
+
+def hms(t: float) -> str:
+    t = int(t)
+    return f"{t // 3600}:{t % 3600 // 60:02d}:{t % 60:02d}"
+
+
+def captions(d: dict, cand: dict, vod: dict, beeps: list, start_abs: float, cfg: dict) -> list[str]:
+    e = html.escape
+    alt = "\n".join(f"{i}) {e(h)}" for i, h in enumerate(d.get("hooks_alt", [])[:3], 1))
+    info = (f"⭐ {d['score']}/10 · {e(d.get('why', ''))}\n"
+            f"🎯 {e(cand['source'])}: {e(cand['signal'])}\n"
+            f"🕒 в записи {hms(start_abs)} · «{e(vod['title'][:60])}»")
+    tiktok = (f"🎵 <b>TikTok</b>\n<code>{e(d['tiktok_desc'])}</code>\n\n"
+              f"🪝 Хук: <b>{e(d['caption'])}</b>\nДругие варианты хука:\n{alt}\n\n{info}")
+    insta = f"📸 <b>Instagram Reels</b>\n<code>{e(d['tiktok_desc'])}</code>"
+    pik = ", ".join(f"{hms(a)[2:]} «{e(w)}»" for a, _, w in beeps[:12]) or "мата не нашёл"
+    yt = (f"▶️ <b>YouTube Shorts</b> (запикано)\n<code>{e(d['youtube_title'])}</code>\n\n"
+          f"🔇 Пик (проверь на слух, Whisper иногда ошибается): {pik}")
+    return [tiktok, insta, yt]

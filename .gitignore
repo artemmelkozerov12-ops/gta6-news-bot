@@ -1,5 +1,6 @@
+﻿.venv/
+work/
+out/
 .env
-.venv/
 __pycache__/
 *.pyc
-out/

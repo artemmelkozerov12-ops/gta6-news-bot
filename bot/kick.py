@@ -1,0 +1,141 @@
+"""Kick: записи стримов (VOD), клипы зрителей и вырезание кусков из записи.
+Официальный API Kick записи не отдаёт — берём открытые эндпоинты сайта (kick.com/api/v2/...).
+Загрузчик вынесен сюда целиком: при необходимости его можно заменить на «файлы от организаторов»."""
+from __future__ import annotations
+
+import re
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .media import FF
+from .util import Http, log
+
+API = "https://kick.com/api/v2/channels"
+
+
+def _ts(s: str) -> datetime:
+    s = s.replace("Z", "").replace(" ", "T")[:19]
+    return datetime.fromisoformat(s).replace(tzinfo=timezone.utc)
+
+
+def vods(http: Http, slug: str) -> list[dict]:
+    """Записи стримов, новые первыми: {id, title, start (datetime), duration (с), base (адрес HLS без файла)}."""
+    r = http.get(f"{API}/{slug}/videos", headers={"Accept": "application/json"})
+    r.raise_for_status()
+    out = []
+    for v in r.json():
+        if v.get("is_live") or not v.get("source"):
+            continue  # идёт эфир — запись ещё не готова
+        video = v.get("video") or {}
+        if video.get("is_private") or video.get("status", "public") != "public":
+            continue  # запись только для подписчиков — не трогаем
+        out.append({"id": int(v["id"]), "channel_id": int(v.get("channel_id") or 0),
+                    "title": v.get("session_title") or "", "start": _ts(v["start_time"]),
+                    "duration": (v.get("duration") or 0) / 1000, "base": v["source"].rsplit("/", 1)[0],
+                    "uuid": video.get("uuid", ""), "views": video.get("views", 0)})
+    out.sort(key=lambda x: x["start"], reverse=True)
+    return out
+
+
+def live_clips(http: Http, slug: str, vod: dict) -> list[dict]:
+    """Клипы зрителей, сделанные ВО ВРЕМЯ эфира этой записи → где в записи был момент.
+    Клип из записи (после эфира) по времени не привязать — пропускаем."""
+    seen, out = set(), []
+    pages: list[list[dict]] = []
+    cursor = None
+    for _ in range(40):  # новые клипы, страницами, пока не дойдём до начала этого эфира
+        params = {"sort": "date", "time": "all"}
+        if cursor:
+            params["cursor"] = cursor
+        try:
+            j = http.get(f"{API}/{slug}/clips", params=params, headers={"Accept": "application/json"}).json()
+        except Exception as e:
+            log(f"   клипы Kick: {type(e).__name__}")
+            break
+        pages.append(j.get("clips", []))
+        cursor = j.get("nextCursor")
+        if isinstance(cursor, dict):  # Kick ждёт в cursor id последнего клипа (проверено 28.11.2026)
+            cursor = cursor.get("id")
+        if not cursor or not pages[-1] or _ts(pages[-1][-1]["created_at"]) < vod["start"]:
+            break
+    for params in ({"sort": "view", "time": "day"}, {"sort": "view", "time": "week"}, {"sort": "view", "time": "month"}):
+        try:
+            pages.append(http.get(f"{API}/{slug}/clips", params=params, headers={"Accept": "application/json"})
+                         .json().get("clips", []))
+        except Exception:
+            pass
+    for clips in pages:
+        for c in clips:
+            if c["id"] in seen or int(c.get("livestream_id") or 0) != vod["id"]:
+                continue
+            seen.add(c["id"])
+            end = (_ts(c["created_at"]) - vod["start"]).total_seconds()
+            if c["duration"] <= end <= vod["duration"]:
+                out.append({"id": c["id"], "title": c.get("title") or "", "views": c.get("views") or 0,
+                            "start": end - c["duration"], "end": end})
+    return out
+
+
+LAUGH = re.compile(r"(ха){2,}|(xa){2,}|(ах){2,}|(ах){1,}а|лол|lol|кек|ор+|ржу|пхах|хд|xd|😂|🤣|💀|kekw|lul|омг|жесть|капец|"
+                   r"пиздец|піздец|ахуе|ахує|ебать|бля+|wtf|\?\?\?|!!!", re.I)
+
+
+def chat_track(vod: dict, step: float = 15.0, workers: int = 8) -> tuple["np.ndarray", "np.ndarray"]:
+    """Чат записи по 10-секундным корзинам: (сколько сообщений, сколько «смешных» — ахах/😂/лол/ор…).
+    Kick отдаёт историю выборками (~5 с сообщений на запрос), поэтому спрашиваем каждые step секунд."""
+    import httpx
+    import numpy as np
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import timedelta
+
+    n = int(vod["duration"] // 10) + 1
+    msgs, laugh = np.zeros(n, np.float32), np.zeros(n, np.float32)
+    if not vod.get("channel_id"):
+        return msgs, laugh
+    url = f"{API}/{vod['channel_id']}/messages"
+    head = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                          "Chrome/130 Safari/537.36", "Accept": "application/json"}
+    client = httpx.Client(timeout=20, headers=head)
+
+    def one(t: float) -> list[tuple[float, str]]:
+        st = (vod["start"] + timedelta(seconds=t)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        for _ in range(3):
+            try:
+                r = client.get(url, params={"start_time": st})
+                if r.status_code == 200:
+                    return [((_ts(m["created_at"]) - vod["start"]).total_seconds(), m.get("content") or "")
+                            for m in r.json()["data"]["messages"]]
+            except Exception:
+                pass
+        return []
+
+    with ThreadPoolExecutor(workers) as ex:
+        for batch in ex.map(one, [t * step for t in range(int(vod["duration"] // step))]):
+            for sec, text in batch:
+                i = int(sec // 10)
+                if 0 <= i < n:
+                    msgs[i] += 1
+                    if LAUGH.search(text):
+                        laugh[i] += 1
+    client.close()
+    return msgs, laugh
+
+
+def playlist(vod: dict, quality: str) -> str:
+    """quality: 1080p60 / 720p60 / 480p30 / 360p30 / 160p30."""
+    return f"{vod['base']}/{quality}/playlist.m3u8"
+
+
+def cut(vod: dict, a: float, b: float, out: Path, quality: str = "1080p60") -> Path:
+    """Скачать кусок записи a..b (секунды от начала) без перекодирования: только нужные HLS-сегменты."""
+    if out.exists() and out.stat().st_size > 10_000:
+        return out
+    r = subprocess.run([FF, "-nostdin", "-v", "error", "-y", "-ss", f"{max(0, a):.2f}", "-i", playlist(vod, quality),
+                        "-t", f"{b - a:.2f}", "-c", "copy", "-avoid_negative_ts", "make_zero", str(out)],
+                       capture_output=True, text=True, timeout=900)
+    if r.returncode or not out.exists():
+        if "403" in r.stderr:
+            raise PermissionError("Kick: 403 — запись закрыта (только для подписчиков?)")
+        raise RuntimeError(f"не скачал кусок записи: {r.stderr[-300:]}")
+    return out
