@@ -1,27 +1,27 @@
-[04:44:24] 🎬 «Вася не може попасти в туалет (Вамос Пє
+[04:48:34] 🎬 «Вася не може попасти в туалет (Вамос Пє
 Гамос лудоман)» (21.11, 4.8 ч) — уже сделано 0
-[04:44:24] 🔎 [2/10] 0:22:30–0:25:00 (чат: 7 сообщ., смех 5)
-[04:44:25] Whisper: загружаю модель base
+[04:48:34] 🔎 [2/10] 0:22:30–0:25:00 (чат: 7 сообщ., смех 5)
+[04:48:41] Whisper: загружаю модель base
 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
-[04:45:03]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[04:45:03]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[04:45:03]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[04:45:03]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[04:45:03]    Gemini gemini-4-hydrogen (ключ 1): HTTP 429 — отдыхает 180 мин
-[04:45:03]    Gemini gemini-4-hydrogen (ключ 2): HTTP 429 — отдыхает 180 мин
-[04:45:04]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[04:45:04]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[04:45:04]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
-[04:45:04]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
-[04:45:07]    (Whisper 13 с, Gemini 28 с)
-[04:45:07]    → 9/10 [gemini-3.5-flash-lite] «ПОВ: ВАСИЛИЙ ВПЕРВЫЕ НА АТТРАКЦИОНЕ В ОЧКАХ» — Колотай показывает на телефоне вирусное видео, как Василий катается в VR-очках на аттракционе и орёт от страха
-[04:45:07]    🧺 в копилку подборок: +1 (всего 25)
-[04:46:27]    👀 проверка зрителем: 7/10, понятно=True, завязка=True, развязка=True, концовка=True — нет
-[04:46:27] Whisper: загружаю модель medium
-[04:47:13]    1121_1350_tiktok.mp4: видео 25.3 с + баннер 4.4 с с 14.8 по 19.2 с → итог 29.7 с
-[04:47:37]    1121_1350_instagram.mp4: видео 25.3 с + баннер 4.4 с с 14.8 по 19.2 с → итог 29.7 с
-[04:48:01]    1121_1350_youtube.mp4: видео 25.3 с + баннер 4.4 с с 14.8 по 19.2 с → итог 29.7 с
-[04:48:01] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
+[0;93m2026-11-29 04:48:43.191146591 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+[04:49:48]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[04:49:48]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[04:49:49]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[04:49:49]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[04:49:49]    Gemini gemini-4-hydrogen (ключ 1): HTTP 429 — отдыхает 180 мин
+[04:49:59]    Gemini gemini-4-hydrogen (ключ 2): HTTP 503 — отдыхает 20 мин
+[04:50:07]    Gemini gemini-3.7-flash (ключ 1): HTTP 503 — отдыхает 20 мин
+[04:50:07]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[04:50:07]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
+[04:50:08]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
+[04:50:10]    (Whisper 28 с, Gemini 61 с)
+[04:50:10]    → 9/10 [gemini-3.5-flash-lite] «ПОВ: КАК ВАСИЛЬ КАТАЕТСЯ В ВР» — Завязка: стример показывает видео, как Василь катается в VR-очках на аттракционе, и развязка — дикие крики и и
+[04:52:05]    👀 проверка зрителем: 6/10, понятно=True, завязка=True, развязка=True, концовка=True — немного затянуто в начале
+[04:52:05] Whisper: загружаю модель medium
+[04:53:06]    1121_1350_tiktok.mp4: видео 25.3 с + баннер 4.4 с с 14.8 по 19.2 с → итог 29.7 с
+[04:53:39]    1121_1350_instagram.mp4: видео 25.3 с + баннер 4.4 с с 14.8 по 19.2 с → итог 29.7 с
+[04:54:13]    1121_1350_youtube.mp4: видео 25.3 с + баннер 4.4 с с 14.8 по 19.2 с → итог 29.7 с
+[04:54:13] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
 Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 340, in run
     made, tired = process(vod, http, brain, state, cfg, 1, send)
