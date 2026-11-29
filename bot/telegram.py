@@ -23,8 +23,13 @@ def _chat() -> str:
 
 
 def message(text: str) -> None:
-    r = httpx.post(_api("sendMessage"), data={"chat_id": _chat(), "text": text, "parse_mode": "HTML",
-                                               "disable_web_page_preview": "true"}, timeout=60)
+    """Сообщение-уведомление. Никогда не роняет бота: не отправилось — только запись в журнал."""
+    try:
+        r = httpx.post(_api("sendMessage"), data={"chat_id": _chat(), "text": text, "parse_mode": "HTML",
+                                                   "disable_web_page_preview": "true"}, timeout=60)
+    except Exception as e:
+        log(f"Telegram sendMessage: {type(e).__name__}: {e}")
+        return
     if r.status_code != 200:
         log(f"Telegram sendMessage: HTTP {r.status_code} {r.text[:200]}")
 
@@ -37,7 +42,7 @@ def video(p: Path, cap: str) -> bool:
             r = httpx.post(_api("sendVideo"), data={"chat_id": _chat(), "caption": cap[:1024], "parse_mode": "HTML",
                                                     "supports_streaming": "true", "width": 1080, "height": 1920},
                            files={"video": (p.name, fh, "video/mp4")}, timeout=600)
-    except httpx.HTTPError as e:
+    except Exception as e:
         last_error = f"{type(e).__name__}: {e}"[:200]
         log(f"Telegram sendVideo: {last_error}")
         return False
@@ -66,7 +71,7 @@ def album(items: list[tuple[Path, str]]) -> bool:
     try:
         r = httpx.post(_api("sendMediaGroup"), data={"chat_id": _chat(), "media": json.dumps(media)}, files=files,
                        timeout=600)
-    except httpx.HTTPError as e:  # обрыв/таймаут — не роняем весь цикл
+    except Exception as e:  # обрыв/таймаут/кривой адрес — не роняем весь цикл
         last_error = f"{type(e).__name__}: {e}"[:200]
         log(f"Telegram sendMediaGroup: {last_error}")
         return False

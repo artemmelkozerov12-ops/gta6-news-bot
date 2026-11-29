@@ -18,15 +18,19 @@ SECRET_NAMES = ("TELEGRAM_BOT_TOKEN", "TELEGRAM_ADMIN_ID", "GEMINI_API_KEY", "GE
 
 
 def load_dotenv(path: Path = ROOT / ".env") -> None:
-    """Подхватить .env для локального запуска. Уже заданные переменные не трогаем."""
-    if not path.exists():
-        return
-    for line in path.read_text(encoding="utf-8-sig").splitlines():  # -sig: Блокнот ставит BOM в начало файла
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+    """Подхватить .env для локального запуска. Уже заданные переменные не трогаем.
+    Секреты в любом случае чистим от пробелов и переносов строк по краям (в секрете GitHub токен Telegram
+    оказался с переносом в конце — из-за него падала каждая отправка)."""
+    if path.exists():
+        for line in path.read_text(encoding="utf-8-sig").splitlines():  # -sig: Блокнот ставит BOM в начало файла
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+    for name in SECRET_NAMES + ("TELEGRAM_ADMIN_ID",):
+        if os.getenv(name) is not None:
+            os.environ[name] = os.environ[name].strip()
 
 
 def load_config(path: Path = ROOT / "config.yaml") -> dict:

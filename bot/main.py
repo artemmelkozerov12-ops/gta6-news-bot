@@ -321,6 +321,12 @@ def run() -> int:
         process(vod, http, brain, state, cfg, args.max or int(s["per_vod"]), send)
         return 0
 
+    # 28–29.11 токен Telegram с переносом строки ронял каждую отправку: записи «разобраны» без единого ролика.
+    # Один раз даём таким записям второй шанс.
+    for st in state.vods.values():
+        if st.get("done") and not st.get("sent") and not st.get("retry1"):
+            st.update(next=0, done=False, retry1=True)
+
     listen = float(os.getenv("LISTEN_MINUTES") or 330)
     deadline = time.monotonic() + listen * 60
     while time.monotonic() < deadline - 30 * 60:
