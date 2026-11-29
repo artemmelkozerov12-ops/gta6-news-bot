@@ -1,28 +1,48 @@
-[06:06:47] 🎬 «Вася не може попасти в туалет (Вамос Пє
+[06:10:31] 🎬 «Вася не може попасти в туалет (Вамос Пє
 Гамос лудоман)» (21.11, 4.8 ч) — уже сделано 0
-[06:06:47] 🔎 [2/10] 0:22:30–0:25:00 (чат: 7 сообщ., смех 5)
-[06:06:49] Whisper: загружаю модель base
+[06:10:31] 🔎 [2/10] 0:22:30–0:25:00 (чат: 7 сообщ., смех 5)
+[06:10:36] Whisper: загружаю модель base
 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
-[0;93m2026-11-29 06:06:51.995422345 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
-[06:07:28]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[06:07:28]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[06:07:29]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[06:07:29]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[06:07:29]    Gemini gemini-4-hydrogen (ключ 1): HTTP 429 — отдыхает 180 мин
-[06:07:29]    Gemini gemini-4-hydrogen (ключ 2): HTTP 429 — отдыхает 180 мин
-[06:07:29]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[06:07:30]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[06:07:30]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
-[06:07:30]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
-[06:07:34]    (Whisper 15 с, Gemini 30 с)
-[06:07:34]    → 9/10 [gemini-3.5-flash-lite] «пов: Василь в очках виртуальной реальности» — Завязка: Колотай включает нарезку, как Василь в VR-очках катается на аттракционе и орёт от страха. Развязка: д
-[06:07:34]    🧺 в копилку подборок: +2 (всего 26)
-[06:08:42]    👀 проверка зрителем: 7/10, понятно=True, завязка=True, развязка=True, концовка=True — нет
-[06:08:42] Whisper: загружаю модель medium
-[06:09:21]    1121_1350_tiktok.mp4: видео 25.5 с + баннер 4.4 с с 14.9 по 19.4 с → итог 29.9 с
-[06:09:41]    1121_1350_instagram.mp4: видео 25.5 с + баннер 4.4 с с 14.9 по 19.4 с → итог 29.9 с
-[06:10:00]    1121_1350_youtube.mp4: видео 25.5 с + баннер 4.4 с с 14.9 по 19.4 с → итог 29.9 с
-[06:10:00] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
+[0;93m2026-11-29 06:10:39.403810959 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+[06:11:39]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[06:11:39]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[06:11:39]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[06:11:40]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[06:11:40]    Gemini gemini-4-hydrogen (ключ 1): HTTP 429 — отдыхает 180 мин
+[06:11:52]    Gemini gemini-4-hydrogen (ключ 2): HTTP 503 — отдыхает 20 мин
+[06:11:53]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[06:11:59]    Gemini gemini-3.7-flash (ключ 2): HTTP 503 — отдыхает 20 мин
+[06:12:00]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
+[06:12:00]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
+[06:12:08]    (Whisper 32 с, Gemini 60 с)
+[06:12:08]    → 9/10 [gemini-3.5-flash-lite] «ПОВ: ВЫКАТИЛИ ВАСИЛЯ ИЗ ВИИРА» — Колотай показывает нарезку, как Василь в очках виртуальной реальности с криками катается на аттракционе, а в к
+[06:12:08]    🧺 в копилку подборок: +1 (всего 25)
+[06:13:37]    👀 проверка зрителем: 5/10, понятно=True, завязка=True, развязка=True, концовка=True — скучный и затянутый просмотр чужого видео с телефона
+[06:13:37] 🔎 [3/10] 0:00:00–0:02:30 (чат: 15 сообщ., смех 2)
+[06:14:37]    (Whisper 2 с, Gemini 52 с)
+[06:14:37]    → 3/10 [gemini-3.5-flash-lite] «ПОВ: СТРИМЕР ВКЛЮЧИЛ МУЗЫКУ» — На видео нет понятного сюжета с завязкой и развязкой, длительная фоновая песня и молчание стримера с компанией
+[06:14:37] 🔎 [4/10] 0:17:20–0:19:50 (чат: 13 сообщ., смех 5)
+[06:15:58]    (Whisper 32 с, Gemini 42 с)
+[06:15:58]    → 9/10 [gemini-3.5-flash-lite] «ПОВ: КОГДА ДРУГ УБИЛ ТУАЛЕТ» — Колотай жестко разгоняет историю про то, как Вася сходил в туалет и оставил ободок облеванным, а в конце выдае
+[06:15:58]    ⏭ не собрать 15–25 с из выбранных отрезков
+[06:15:58] 🔎 [5/10] 0:13:20–0:15:50 (чат: 13 сообщ., смех 4)
+[06:16:53]    (Whisper 10 с, Gemini 37 с)
+[06:16:53]    → 7/10 [gemini-3.5-flash-lite] «пов: когда у друга стояк с утра» — Колотай допрашивает Вамоса о том, почему тот всегда мимо унитаза ссыт, а Вамос объясняет это стояком.
+[06:16:53]    🧺 в копилку подборок: +1 (всего 26)
+[06:17:52]    👀 проверка зрителем: 3/10, понятно=False, завязка=True, развязка=False, концовка=False — бессвязный и странный монолог, не смешно
+[06:17:52] 🔎 [6/10] 2:04:00–2:06:30 (чат: 8 сообщ., смех 2)
+[06:18:58]    (Whisper 18 с, Gemini 40 с)
+[06:18:58]    → 3/10 [gemini-3.5-flash-lite] «» — Бессвязная ругань во время игры в CS, нет четкой и понятной истории с интересным панчлайном.
+[06:18:58] 🔎 [7/10] 0:08:00–0:10:30 (чат: 6 сообщ., смех 3)
+[06:20:14]    (Whisper 35 с, Gemini 35 с)
+[06:20:14]    → 7/10 [gemini-3.5-flash-lite] «ПОВ: СЛУШАЕШЬ ОПРАВДАНИЯ ДРУГА ПОСЛЕ ПЬЯНКИ» — Завязка: Колотай обсуждает голосовое сообщение от Гамоса, где тот оправдывается. Развязка: Гамос пьяно кричит 
+[06:20:14]    🧺 в копилку подборок: +1 (всего 27)
+[06:21:30]    👀 проверка зрителем: 6/10, понятно=True, завязка=True, развязка=True, концовка=True — затянутый диалог без яркой развязки
+[06:21:30] Whisper: загружаю модель medium
+[06:22:19]    1121_480_tiktok.mp4: видео 21.6 с + баннер 4.4 с с 13.0 по 17.4 с → итог 26.0 с
+[06:22:36]    1121_480_instagram.mp4: видео 21.6 с + баннер 4.4 с с 13.0 по 17.4 с → итог 26.0 с
+[06:22:54]    1121_480_youtube.mp4: видео 21.6 с + баннер 4.4 с с 13.0 по 17.4 с → итог 26.0 с
+[06:22:54] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
 Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 340, in run
     made, tired = process(vod, http, brain, state, cfg, 1, send)
@@ -30,12 +50,9 @@ Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 206, in process
     ok = telegram.album([(f["tiktok"], caps[0]), (f["instagram"], caps[1]), (f["youtube"], caps[2])]) \
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 59, in album
-    return all([video(p, cap) for p, cap in items])
-                ^^^^^^^^^^^^^
-  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 37, in video
-    r = httpx.post(_api("sendVideo"), data={"chat_id": _chat(), "caption": cap[:1024], "parse_mode": "HTML",
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 67, in album
+    r = httpx.post(_api("sendMediaGroup"), data={"chat_id": _chat(), "media": json.dumps(media)}, files=files,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_api.py", line 304, in post
     return request(
            ^^^^^^^^
