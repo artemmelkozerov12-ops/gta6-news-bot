@@ -1,28 +1,27 @@
-[04:38:21] 🎬 «Вася не може попасти в туалет (Вамос Пє
+[04:44:24] 🎬 «Вася не може попасти в туалет (Вамос Пє
 Гамос лудоман)» (21.11, 4.8 ч) — уже сделано 0
-[04:38:21] 🔎 [2/10] 0:22:30–0:25:00 (чат: 7 сообщ., смех 5)
-[04:38:22] Whisper: загружаю модель base
+[04:44:24] 🔎 [2/10] 0:22:30–0:25:00 (чат: 7 сообщ., смех 5)
+[04:44:25] Whisper: загружаю модель base
 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
-[0;93m2026-11-29 04:38:24.384424689 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
-[04:39:17]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[04:39:17]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[04:39:17]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[04:39:39]    (Whisper 17 с, Gemini 60 с)
-[04:39:39]    → 7/10 [gemini-3.5-flash] «КОЛИ ПОСАДИЛИ ВАСИЛЯ В VR ОКУЛЯРИ 😭» — Калатай показує на телефоні відео, де Василь панікує в VR-окулярах і кричить «Мама!», та сміється до сліз.
-[04:39:39]    🧺 в копилку подборок: +2 (всего 26)
-[04:41:03]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[04:41:03]    Gemini gemini-4-hydrogen (ключ 1): HTTP 429 — отдыхает 180 мин
-[04:41:03]    Gemini gemini-4-hydrogen (ключ 2): HTTP 429 — отдыхает 180 мин
-[04:41:04]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[04:41:04]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[04:41:04]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
-[04:41:04]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
-[04:41:05]    👀 проверка зрителем: 7/10, понятно=True, завязка=True, развязка=True, концовка=True — нет
-[04:41:05] Whisper: загружаю модель medium
-[04:42:57]    1121_1350_tiktok.mp4: видео 19.7 с + баннер 4.4 с с 12.1 по 16.5 с → итог 24.1 с
-[04:43:23]    1121_1350_instagram.mp4: видео 19.7 с + баннер 4.4 с с 12.1 по 16.5 с → итог 24.1 с
-[04:43:49]    1121_1350_youtube.mp4: видео 19.7 с + баннер 4.4 с с 12.1 по 16.5 с → итог 24.1 с
-[04:43:49] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
+[04:45:03]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[04:45:03]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[04:45:03]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[04:45:03]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[04:45:03]    Gemini gemini-4-hydrogen (ключ 1): HTTP 429 — отдыхает 180 мин
+[04:45:03]    Gemini gemini-4-hydrogen (ключ 2): HTTP 429 — отдыхает 180 мин
+[04:45:04]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[04:45:04]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[04:45:04]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
+[04:45:04]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
+[04:45:07]    (Whisper 13 с, Gemini 28 с)
+[04:45:07]    → 9/10 [gemini-3.5-flash-lite] «ПОВ: ВАСИЛИЙ ВПЕРВЫЕ НА АТТРАКЦИОНЕ В ОЧКАХ» — Колотай показывает на телефоне вирусное видео, как Василий катается в VR-очках на аттракционе и орёт от страха
+[04:45:07]    🧺 в копилку подборок: +1 (всего 25)
+[04:46:27]    👀 проверка зрителем: 7/10, понятно=True, завязка=True, развязка=True, концовка=True — нет
+[04:46:27] Whisper: загружаю модель medium
+[04:47:13]    1121_1350_tiktok.mp4: видео 25.3 с + баннер 4.4 с с 14.8 по 19.2 с → итог 29.7 с
+[04:47:37]    1121_1350_instagram.mp4: видео 25.3 с + баннер 4.4 с с 14.8 по 19.2 с → итог 29.7 с
+[04:48:01]    1121_1350_youtube.mp4: видео 25.3 с + баннер 4.4 с с 14.8 по 19.2 с → итог 29.7 с
+[04:48:01] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
 Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 340, in run
     made, tired = process(vod, http, brain, state, cfg, 1, send)
@@ -30,9 +29,12 @@ Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 206, in process
     ok = telegram.album([(f["tiktok"], caps[0]), (f["instagram"], caps[1]), (f["youtube"], caps[2])]) \
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 67, in album
-    r = httpx.post(_api("sendMediaGroup"), data={"chat_id": _chat(), "media": json.dumps(media)}, files=files,
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 59, in album
+    return all([video(p, cap) for p, cap in items])
+                ^^^^^^^^^^^^^
+  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 37, in video
+    r = httpx.post(_api("sendVideo"), data={"chat_id": _chat(), "caption": cap[:1024], "parse_mode": "HTML",
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_api.py", line 304, in post
     return request(
            ^^^^^^^^
