@@ -1,30 +1,42 @@
-[01:26:32] 🎬 «Розсміши Евеліна» (24.11, 4.3 ч) — уже сделано 0
-[01:26:32] 🔎 [5/10] 0:04:50–0:07:20 (чат: 14 сообщ., смех 4)
-[01:26:42] Whisper: загружаю модель base
+[01:34:20] 🎬 «Розсміши Евеліна» (24.11, 4.3 ч) — уже сделано 0
+[01:34:20] 🔎 [6/10] 0:11:20–0:13:50 (чат: 19 сообщ., смех 2)
+[01:34:30] Whisper: загружаю модель base
 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
-[0;93m2026-11-29 01:26:44.572006117 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
-[01:27:44]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[01:27:45]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[01:27:45]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[01:27:54]    (Whisper 34 с, Gemini 39 с)
-[01:27:54]    → 3/10 [gemini-3.5-flash] «» — Отсутствует ясная завязка и развязка: хаотичные технические разговоры в Discord и фоновый шум без понятного зр
-[01:27:54]    🧺 в копилку подборок: +1 (всего 15)
-[01:27:54] 🔎 [6/10] 0:11:20–0:13:50 (чат: 19 сообщ., смех 2)
-[01:29:05]    (Whisper 20 с, Gemini 42 с)
-[01:29:05]    → 7/10 [gemini-3.5-flash] «ПОВ: ПРИЙШОВ НАВЕСТИ ПОРЯДОК НА СТРИМІ» — Зав'язка: дідусь повчає Олежку, що треба виховувати компанію; разв'язка: видає кумедний вірш про те, як діти о
-[01:30:13]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[01:30:19]    Gemini gemini-4-hydrogen (ключ 1): HTTP 503 — отдыхает 20 мин
-[01:30:34]    Gemini gemini-4-hydrogen (ключ 2): HTTP 503 — отдыхает 20 мин
-[01:30:34]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[01:32:32]    Gemini gemini-3.7-flash (ключ 2): HTTP 504 — отдыхает 20 мин
-[01:32:32]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
-[01:32:32]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
-[01:32:34]    👀 проверка зрителем: 6/10, понятно=True, завязка=True, развязка=True, концовка=True — слишком много мата и разговор на специфичные темы стрима
-[01:32:34] Whisper: загружаю модель medium
-[01:33:19]    1124_680_tiktok.mp4: видео 19.1 с + баннер 4.4 с с 11.8 по 16.1 с → итог 23.5 с
-[01:33:35]    1124_680_instagram.mp4: видео 19.1 с + баннер 4.4 с с 11.8 по 16.1 с → итог 23.5 с
-[01:33:51]    1124_680_youtube.mp4: видео 19.1 с + баннер 4.4 с с 11.8 по 16.1 с → итог 23.5 с
-[01:33:51] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
+[0;93m2026-11-29 01:34:33.018112053 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+[01:35:01]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[01:35:01]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[01:35:01]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[01:35:16]    (Whisper 9 с, Gemini 36 с)
+[01:35:16]    → 7/10 [gemini-3.5-flash] «ПОВ: ПРИЙШОВ НАВЕДИ ПОРЯДОК» — Гість у кумедному образі видає римований роаст на команду Калатая з чітким панчлайном.
+[01:35:16]    🧺 в копилку подборок: +1 (всего 16)
+[01:35:58]    👀 проверка зрителем: 3/10, понятно=False, завязка=True, развязка=False, концовка=False — Отсутствует понятный контекст и смешная развязка или панчлайн.
+[01:35:58] 🔎 [7/10] 2:26:40–2:29:10 (клипов зрителей: 1)
+[01:36:51]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[01:36:51]    Gemini gemini-4-hydrogen (ключ 1): HTTP 429 — отдыхает 180 мин
+[01:36:57]    Gemini gemini-4-hydrogen (ключ 2): HTTP 503 — отдыхает 20 мин
+[01:36:57]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[01:37:22]    (Whisper 22 с, Gemini 49 с)
+[01:37:22]    → 3/10 [gemini-3.7-flash] «» — Кейс за $230 запустили на прокрутку, але відео обривається до випадіння дропу — немає розв'язки.
+[01:37:22] 🔎 [8/10] 3:34:30–3:37:00 (всплеск звука)
+[01:38:31]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[01:38:31]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
+[01:38:32]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
+[01:38:38]    (Whisper 33 с, Gemini 29 с)
+[01:38:38]    → 3/10 [gemini-3.5-flash-lite] «» — Бессвязная болтовня в комнате, нет понятного сюжета, спора или яркой развязки, зрителям будет скучно.
+[01:38:38] 🔎 [9/10] 3:51:20–3:53:50 (всплеск звука)
+[01:39:57]    (Whisper 40 с, Gemini 25 с)
+[01:39:57]    → 3/10 [gemini-3.5-flash-lite] «» — Сплошная неразборчивая болтовня в VR, нет четкой завязки и понятной истории.
+[01:39:57] 🔎 [10/10] 2:54:30–2:57:00 (всплеск звука)
+[01:41:22]    (Whisper 44 с, Gemini 28 с)
+[01:41:22]    → 8/10 [gemini-3.5-flash-lite] «ПОВ: ВСЕ ОПОЗОРИЛИСЬ НА СТРИМЕ» — Колотай спорит с тимейтами о том, кто заберет телефон, и устраивает голосование с панчлайном 'Бобер шмякай', в
+[01:41:22]    🧺 в копилку подборок: +2 (всего 18)
+[01:42:22]    Gemini gemini-3.5-flash-lite (ключ 1): HTTP 503 — отдыхает 20 мин
+[01:42:23]    👀 проверка зрителем: 6/10, понятно=True, завязка=True, развязка=True, концовка=True — локальный стримерский юмор, понятный только фанатам
+[01:42:24] Whisper: загружаю модель medium
+[01:43:03]    1124_10470_tiktok.mp4: видео 21.7 с + баннер 4.4 с с 13.1 по 17.5 с → итог 26.1 с
+[01:43:19]    1124_10470_instagram.mp4: видео 21.7 с + баннер 4.4 с с 13.1 по 17.5 с → итог 26.1 с
+[01:43:36]    1124_10470_youtube.mp4: видео 21.7 с + баннер 4.4 с с 13.1 по 17.5 с → итог 26.1 с
+[01:43:36] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
 Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 340, in run
     made, tired = process(vod, http, brain, state, cfg, 1, send)
@@ -32,9 +44,12 @@ Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 206, in process
     ok = telegram.album([(f["tiktok"], caps[0]), (f["instagram"], caps[1]), (f["youtube"], caps[2])]) \
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 67, in album
-    r = httpx.post(_api("sendMediaGroup"), data={"chat_id": _chat(), "media": json.dumps(media)}, files=files,
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 59, in album
+    return all([video(p, cap) for p, cap in items])
+                ^^^^^^^^^^^^^
+  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 37, in video
+    r = httpx.post(_api("sendVideo"), data={"chat_id": _chat(), "caption": cap[:1024], "parse_mode": "HTML",
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_api.py", line 304, in post
     return request(
            ^^^^^^^^
