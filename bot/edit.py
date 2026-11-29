@@ -351,6 +351,19 @@ def _compose(segs: list[tuple[Path, float, float]], out: Path, cfg: dict, events
     return out
 
 
+def curse_words(d: dict) -> list[tuple[str, float, float]]:
+    """Мат, который Gemini услышала сама (Whisper пропускает многое), → «слова» со звёздочкой — их тоже пикаем."""
+    out = []
+    for x in d.get("curses") or []:
+        try:
+            a, b = float(x["start"]), float(x["end"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if 0 <= a < b and b - a <= 2.5:
+            out.append(("*", round(a - 0.1, 2), round(b + 0.1, 2)))
+    return out
+
+
 def bleeps(p: dict, words: list, cfg: dict) -> list[tuple[float, float, str]]:
     """Где пикать мат в готовом видео (до баннера): [(начало, конец, слово)]."""
     return bleeps_parts([(a, b, words) for a, b in _segments(p)], cfg)
@@ -359,12 +372,13 @@ def bleeps(p: dict, words: list, cfg: dict) -> list[tuple[float, float, str]]:
 def bleeps_parts(parts: list[tuple[float, float, list]], cfg: dict) -> list[tuple[float, float, str]]:
     """parts: куски видео по порядку (с, по, слова этого куска со временем его файла) → где пикать."""
     rx = re.compile(cfg["profanity"])
+    anywhere = re.compile(cfg["profanity_any"]) if cfg.get("profanity_any") else None  # «нихуя», «заебал»
     sp, pad = float(cfg["edit"]["speed"]), float(cfg["edit"]["bleep_pad"])
     out, off = [], 0.0
     for a, b, words in parts:
         for w, ws, we in words:  # слово может попасть и в хук, и в историю — пикаем везде
             clean = re.sub(r"[^\w*]", "", w.lower())
-            if clean and (rx.match(clean) or "*" in clean) and a - 0.05 <= ws and we <= b + 0.05:
+            if clean and (rx.match(clean) or (anywhere and anywhere.search(clean)) or "*" in clean)                     and a - 0.05 <= ws and we <= b + 0.05:
                 s = off + (ws - a) / sp - pad
                 out.append((max(0.0, s), s + max((we - ws) / sp, 0.3) + 2 * pad, w))
         off += (b - a) / sp
@@ -395,6 +409,9 @@ def banner(main: Path, banner_file: Path, out: Path, cfg: dict, beeps: list | No
     # баннер начинается ровно на половине ИТОГОВОЙ длины ролика (видео + баннер): ролик 20 с → баннер с 10-й секунды
     mid = round(min((d + bd) / 2, d - 1.0), 3)
     bw = int(W * float(b["scale"])) // 2 * 2
+    # потолок битрейта: 3 версии должны влезть в ОДИН альбом Telegram (≤ 45 МБ на запрос) → ~14 МБ на файл
+    mb = float(cfg["edit"].get("max_mb", 14))
+    vk = max(1200, int(mb * 8 * 1024 / (d + bd) - 170))
     ain = "[0:a]aformat=sample_rates=44100:channel_layouts=stereo"
     if beeps:
         en = "+".join(f"between(t,{x:.3f},{y:.3f})" for x, y, _ in beeps)
@@ -413,7 +430,8 @@ def banner(main: Path, banner_file: Path, out: Path, cfg: dict, beeps: list | No
           f"[x2]atrim=start={mid},asetpts=PTS-STARTPTS[ab];"
           f"[aa][ba][ab]concat=n=3:v=0:a=1[aout]")
     _run(["-i", str(main), "-i", str(banner_file), "-filter_complex", fc, "-map", "[vout]", "-map", "[aout]",
-          "-c:v", "libx264", "-preset", "fast", "-crf", str(cfg["edit"]["crf"]), "-r", "30", "-c:a", "aac",
+          "-c:v", "libx264", "-preset", "fast", "-crf", str(cfg["edit"]["crf"]), "-maxrate", f"{vk}k",
+          "-bufsize", f"{vk}k", "-r", "30", "-c:a", "aac",
           "-b:a", "160k", "-movflags", "+faststart", "-map_metadata", "-1", str(out)], "баннер")
     log(f"   {out.name}: видео {d:.1f} с + баннер {bd:.1f} с с {mid:.1f} по {mid + bd:.1f} с → итог {duration(out):.1f} с")
     return out

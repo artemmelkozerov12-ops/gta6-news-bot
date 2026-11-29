@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
-from . import compile, edit, kick, moments, telegram, transcribe
+from . import compile, deliver, edit, fix, kick, moments, telegram, transcribe
 from .brain import Brain
 from .media import loudness_track
 from .state import State
@@ -140,7 +140,7 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
     # пик мата — точным Whisper и только по кускам, что вошли в ролик
     exact = transcribe.words(src, cfg, "exact", a=max(0.0, min(x for x, _ in segs) - 0.5),
                              b=max(y for _, y in segs) + 0.5)
-    beeps = edit.bleeps(p, exact, cfg)
+    beeps = edit.bleeps(p, exact + edit.curse_words(d), cfg)
     b = cfg["banners"]
     files = {
         "tiktok": edit.banner(main, ROOT / b["tiktok"], OUT / f"{base}_tiktok.mp4", cfg),
@@ -148,7 +148,11 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
         "youtube": edit.banner(main, ROOT / b["youtube"], OUT / f"{base}_youtube.mp4", cfg, beeps=beeps),
     }
     main.unlink(missing_ok=True)
-    return {"files": files, "beeps": beeps, "a_abs": a_abs, "b_abs": b_abs, "text": text, "review": rv}
+    recipe = {"type": "story", "vod": vod["id"], "a": c["a"], "b": c["b"], "caption": caption, "end_text": end_text,
+              "prefix": "ЧАСТЬ 2: " if tag == "2" else "", "cand": {"source": c["source"], "signal": c["signal"]},
+              "d": {k: v for k, v in d.items() if k != "beats"}}
+    return {"files": files, "beeps": beeps, "a_abs": a_abs, "b_abs": b_abs, "text": text, "review": rv,
+            "recipe": recipe}
 
 
 def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota: int, send: bool) -> tuple[int, bool]:
@@ -166,6 +170,7 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
     cands = st["cands"]
     made = 0
     while st["next"] < len(cands) and made < quota and st["sent"] < per_vod:
+        tick()  # между кусками: не пора ли утреннюю пачку, нет ли просьб о правке
         c = cands[st["next"]]
         log(f"🔎 [{st['next'] + 1}/{len(cands)}] {telegram.hms(c['a'])}–{telegram.hms(c['b'])} ({c['signal']})")
         try:
@@ -203,15 +208,9 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
                 if r.get("label"):
                     caps = [f"📺 <b>{r['label']}</b>\n{x}" for x in caps]
                 f = r["files"]
-                ok = telegram.album([(f["tiktok"], caps[0]), (f["instagram"], caps[1]), (f["youtube"], caps[2])]) \
-                    if send else True
-                if not ok:
+                if not deliver.ship(state, cfg, f, caps, d["caption"], r["recipe"], send, r.get("label", "")):
                     log("   ⚠️ Telegram не принял альбом")
-                    telegram.message(f"⚠️ не смог отправить альбом «{html.escape(d['caption'][:60])}»: "
-                                     f"{html.escape(telegram.last_error)}")
                     break
-                if send:
-                    telegram.posted_buttons(f"{d['caption']} {r.get('label', '')}".strip())
                 made += 1
                 st["sent"] += 1
                 state.daily[today(cfg)] = state.daily.get(today(cfg), 0) + 1
@@ -260,13 +259,9 @@ def comp(http: Http, state: State, cfg: dict, send: bool, force: bool = False) -
         return 0
     caps = compile.captions(title, sel, vods, res["beeps"], cfg)
     fl = res["files"]
-    ok = telegram.album([(fl["tiktok"], caps[0]), (fl["instagram"], caps[1]), (fl["youtube"], caps[2])]) \
-        if send else True
-    if not ok:
-        telegram.message(f"⚠️ не смог отправить подборку: {html.escape(telegram.last_error)}")
+    recipe = {"type": "comp", "title": title, "sel": [dict(b) for b in sel]}
+    if not deliver.ship(state, cfg, fl, caps, title, recipe, send):
         return 0
-    if send:
-        telegram.posted_buttons(title)
     for b in sel:
         state.remember(b["vod"], b["wa"] + b.get("cs", b["s"]), b["wa"] + b.get("ce", b["e"]), "", title, "beat")
     c.update(n=c["n"] + 1, since=0, last_kind=kind)
@@ -297,6 +292,32 @@ def rotation(todo: list[dict], state: State, cfg: dict) -> list[dict]:
         busy.add(day[v["id"]])
     last_was_new = bool(state.used) and day.get(state.used[-1]["vod"]) == newest
     return first + new + last if last_was_new else new + first + last
+
+
+CTX: dict = {}  # state, cfg, brain, http, send — для tick()
+
+
+def tick() -> None:
+    """Дела, которые не ждут конца монтажа: утренняя пачка в 7:00 и правки роликов по просьбе пользователя."""
+    if not CTX.get("send"):
+        return
+    state, cfg = CTX["state"], CTX["cfg"]
+    try:
+        if deliver.due(state, cfg):
+            deliver.deliver(state, cfg)
+        while not telegram.inbox.empty():
+            fix.handle(telegram.inbox.get(), state, cfg, CTX["brain"], CTX["http"])
+            push_state()
+    except Exception as e:
+        log(f"⚠️ tick: {type(e).__name__}: {e}")
+
+
+def left_today(state: State, cfg: dict) -> int:
+    """Сколько ещё роликов делать: в утреннем режиме — до полной очереди на утро, иначе — до дневного лимита."""
+    n = int(cfg["schedule"]["clips_per_day"])
+    if deliver.morning(cfg):
+        return n - len(state.queue)
+    return n - state.daily.get(today(cfg), 0)
 
 
 def run() -> int:
@@ -331,14 +352,20 @@ def run() -> int:
         if st.get("done") and not st.get("sent") and not st.get("retry1"):
             st.update(next=0, done=False, retry1=True)
 
+    CTX.update(state=state, cfg=cfg, brain=brain, http=http, send=send)
+    deliver.prune(state)
     if send:
-        telegram.listen_buttons()  # кнопки «куда выложено» под роликами
+        telegram.listen_buttons()  # кнопки «куда выложено» и правки ответом на ролик
+    log("режим: " + (f"утренняя пачка в {s['deliver_at']} (в очереди {len(state.queue)})" if deliver.morning(cfg)
+                     else "присылаю сразу"))
     listen = float(os.getenv("LISTEN_MINUTES") or 330)
     deadline = time.monotonic() + listen * 60
     while time.monotonic() < deadline - 30 * 60:
-        left = int(s["clips_per_day"]) - state.daily.get(today(cfg), 0)
+        tick()
+        left = left_today(state, cfg)
         if left <= 0:
-            log(f"на сегодня {s['clips_per_day']} нарезок есть — жду следующего дня")
+            log(f"{s['clips_per_day']} нарезок готово — жду " +
+                ("утренней отправки" if deliver.morning(cfg) else "следующего дня"))
         else:
             try:
                 todo = [v for v in kick.vods(http, cfg["channel"]["slug"])
@@ -371,7 +398,9 @@ def run() -> int:
         push_state()
         if time.monotonic() + s["check_minutes"] * 60 > deadline - 30 * 60:
             break
-        time.sleep(s["check_minutes"] * 60)
+        for _ in range(int(s["check_minutes"])):  # ждём, но каждую минуту — кнопки, правки, 7:00
+            time.sleep(60)
+            tick()
     state.save()
     return 0
 

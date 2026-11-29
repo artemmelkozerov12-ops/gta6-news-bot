@@ -35,9 +35,12 @@ SCHEMA = {
             "start": {"type": "number"}, "end": {"type": "number"}, "who": {"type": "string"},
             "what": {"type": "string"}, "power": {"type": "integer"}},
             "required": ["start", "end", "who", "what", "power"]}},
+        "curses": {"type": "array", "items": {"type": "object", "properties": {
+            "start": {"type": "number"}, "end": {"type": "number"}, "word": {"type": "string"}},
+            "required": ["start", "end", "word"]}},
     },
     "required": ["ok", "score", "why", "story", "hook", "zoom_at", "setup_at", "punch_at", "caption", "hooks_alt",
-                 "tiktok_desc", "youtube_title", "series", "split_at", "names", "beats"],
+                 "tiktok_desc", "youtube_title", "series", "split_at", "names", "beats", "curses"],
 }
 
 REVIEW = {
@@ -83,11 +86,11 @@ class Brain:
         self.clients = [genai.Client(api_key=k, http_options=types.HttpOptions(timeout=t)) for k in keys]
         self.rest: dict[str, float] = {}   # модель → до какого момента отдыхает (лимиты)
 
-    def _ask(self, video: Path, system: str, user: str, schema: dict) -> dict | None:
-        """Видео + текст → JSON по схеме. Идём по ключам и моделям; уставшие модели отдыхают."""
+    def _ask(self, video: Path | None, system: str, user: str, schema: dict) -> dict | None:
+        """Видео (или без него) + текст → JSON по схеме. Идём по ключам и моделям; уставшие модели отдыхают."""
         from google.genai import errors
 
-        part = self.types.Part.from_bytes(data=video.read_bytes(), mime_type="video/mp4")
+        part = self.types.Part.from_bytes(data=video.read_bytes(), mime_type="video/mp4") if video else None
         conf = self.types.GenerateContentConfig(system_instruction=system, temperature=0.4,
                                                 response_mime_type="application/json", response_schema=schema)
         # сначала лучшая модель на всех ключах, потом следующая (а не все модели первого ключа подряд)
@@ -97,7 +100,7 @@ class Brain:
                 if time.monotonic() < self.rest.get(key, 0):
                     continue
                 try:
-                    r = client.models.generate_content(model=m, contents=[part, user], config=conf)
+                    r = client.models.generate_content(model=m, contents=[part, user] if part else [user], config=conf)
                     d = json.loads(r.text or "")
                     d["model"] = m
                     return d
@@ -134,3 +137,12 @@ class Brain:
     def review(self, video: Path) -> dict | None:
         """Готовый ролик глазами зрителя без контекста: понятно ли, есть ли завязка и развязка."""
         return self._ask(video, self.cfg["review_prompt"], "Оцени этот ролик.", REVIEW)
+
+    def ask_text(self, system: str, user: str, schema: dict) -> dict | None:
+        """Только текст (правка ролика по просьбе пользователя) → JSON по схеме."""
+        d = self._ask(None, system, user, schema)
+        if d:
+            for k in ("caption", "tiktok_desc", "youtube_title", "title"):
+                if isinstance(d.get(k), str):
+                    d[k] = fix_spelling(fix_letters(d[k]), self.cfg)
+        return d

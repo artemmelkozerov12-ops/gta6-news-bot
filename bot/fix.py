@@ -1,0 +1,166 @@
+"""Правка готового ролика по просьбе пользователя.
+
+Пользователь отвечает (свайп влево → «Ответить») на ролик или на сообщение с кнопками и пишет, что поменять:
+«поменяй хук на ...», «начни на 3 секунды раньше», «запикай ещё слово ...», «убери #2» (подборка) и т.д.
+Бот находит, как ролик был собран (state.recipes), Gemini переводит просьбу в новые параметры, ролик монтируется
+заново и приходит новым альбомом с пометкой «✏️ Исправлено»."""
+from __future__ import annotations
+
+import html
+import json
+import re
+
+from . import compile, deliver, edit, kick, telegram, transcribe
+from .brain import Brain
+from .state import State
+from .util import ROOT, Http, log
+
+WORK, OUT = ROOT / "work", ROOT / "out"
+
+_SPAN = {"type": "object", "properties": {"start": {"type": "number"}, "end": {"type": "number"}},
+         "required": ["start", "end"]}
+EDIT = {
+    "type": "object",
+    "properties": {
+        "caption": {"type": "string"}, "hooks_alt": {"type": "array", "items": {"type": "string"}},
+        "hook": _SPAN, "story": {"type": "array", "items": _SPAN}, "zoom_at": {"type": "number"},
+        "tiktok_desc": {"type": "string"}, "youtube_title": {"type": "string"},
+        "extra_bleeps": {"type": "array", "items": _SPAN}, "no_bleeps": {"type": "array", "items": {"type": "string"}},
+        "title": {"type": "string"}, "drop": {"type": "array", "items": {"type": "integer"}},
+        "whats": {"type": "array", "items": {"type": "string"}},
+        "answer": {"type": "string"},
+    },
+    "required": ["answer"],
+}
+
+HELP = ("✏️ Чтобы поправить ролик, <b>ответь</b> на него (свайп влево по видео или по сообщению с кнопками) и напиши, "
+        "что изменить. Например:\n• «поменяй хук на ТУАЛЕТНЫЙ ЭТИКЕТ ОТ КОЛОТАЯ»\n• «начни на 3 секунды раньше»\n"
+        "• «запикай ещё, где пацан в шубе матерится»\n• «убери #2» (в подборке)")
+
+
+def handle(msg: dict, state: State, cfg: dict, brain: Brain, http: Http) -> None:
+    """Одно сообщение пользователя из Telegram."""
+    pid = state.posts.get(str(msg.get("reply_to") or 0))
+    if not pid or pid not in state.recipes:
+        why = "Не нашёл, к какому ролику это. " if msg.get("reply_to") else ""
+        telegram.reply(f"{why}{HELP}\n\n{deliver.status(state, cfg)}", msg["id"])
+        return
+    rec = state.recipes[pid]
+    telegram.reply("✏️ Принял, переделываю — минут 5–10.", msg["id"])
+    log(f"✏️ правка: «{msg['text'][:80]}»")
+    try:
+        answer = (story if rec["type"] == "story" else comp)(rec, msg["text"], state, cfg, brain, http)
+    except Exception as e:
+        log(f"   ⚠️ правка не удалась: {type(e).__name__}: {e}")
+        answer = f"⚠️ не получилось ({type(e).__name__}): {html.escape(str(e)[:200])}"
+    if answer is None:
+        answer = "⛔ Gemini сейчас упёрлась в лимиты — напиши эту просьбу ещё раз чуть позже."
+    telegram.reply(answer, msg["id"])
+    state.save()
+
+
+def _ask(brain: Brain, cfg: dict, instr: str, current: dict, transcript: str = "", dur: float = 0) -> dict | None:
+    user = f"Просьба пользователя: {instr}\n\nСейчас у ролика:\n{json.dumps(current, ensure_ascii=False)}"
+    if transcript:
+        user += f"\n\nДлина куска: {dur:.0f} с. Расшифровка (слово@секунда):\n{transcript}"
+    return brain.ask_text(cfg["edit_prompt"], user, EDIT)
+
+
+def _span(x, dur: float) -> dict | None:
+    try:
+        a, b = float(x["start"]), float(x["end"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return {"start": a, "end": b} if 0 <= a < b <= dur + 0.5 else None
+
+
+def story(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Http) -> str | None:
+    vod = next((v for v in kick.vods(http, cfg["channel"]["slug"]) if v["id"] == rec["vod"]), None)
+    if not vod:
+        return "⚠️ Эта запись уже удалена с Kick — переделать не могу."
+    WORK.mkdir(exist_ok=True)
+    OUT.mkdir(exist_ok=True)
+    src = WORK / f"fix_{vod['id']}_{int(rec['a'])}.mp4"
+    kick.cut(vod, rec["a"], rec["b"], src)
+    try:
+        dur = edit.duration(src)
+        words = transcribe.words(src, cfg)
+        d = dict(rec["d"])
+        cur = {k: d.get(k) for k in ("caption", "hooks_alt", "hook", "story", "zoom_at", "tiktok_desc", "youtube_title")}
+        e = _ask(brain, cfg, instr, cur, transcribe.as_text(words), dur)
+        if not e:
+            return None
+        for k in ("caption", "tiktok_desc", "youtube_title"):
+            if str(e.get(k) or "").strip():
+                d[k] = e[k].strip()
+        if e.get("hooks_alt"):
+            d["hooks_alt"] = e["hooks_alt"][:3]
+        hook = _span(e.get("hook"), dur)
+        if hook:
+            d["hook"] = hook
+        st = [x for x in (_span(y, dur) for y in e.get("story") or []) if x]
+        if st and st != d.get("story"):
+            d["story"], d["setup_at"], d["punch_at"] = st, None, None  # границы задал пользователь
+        if isinstance(e.get("zoom_at"), (int, float)) and 0 < e["zoom_at"] < dur:
+            d["zoom_at"] = float(e["zoom_at"])
+        p = edit.plan(d, words, cfg, dur)
+        if not p:
+            return "⚠️ С такими границами ролик не собрать (слишком коротко) — попробуй по-другому."
+        caption = rec["caption"]
+        if d["caption"] != rec["d"].get("caption"):
+            caption = rec.get("prefix", "") + d["caption"].upper()
+        base = f"fix_{vod['start']:%m%d}_{int(rec['a'])}"
+        main = edit.render(src, p, caption, WORK / f"{base}_main.mp4", cfg, end_text=rec.get("end_text", ""),
+                           names=bool(cfg["formats"].get("names")))
+        segs = edit._segments(p)
+        exact = transcribe.words(src, cfg, "exact", a=max(0.0, min(x for x, _ in segs) - 0.5),
+                                 b=max(y for _, y in segs) + 0.5)
+        keep = {re.sub(r"[^\w]", "", w.lower()) for w in e.get("no_bleeps") or []}
+        exact = [w for w in exact if re.sub(r"[^\w]", "", w[0].lower()) not in keep]
+        extra = [("*", x["start"] - 0.1, x["end"] + 0.1) for x in (_span(y, dur) for y in e.get("extra_bleeps") or [])
+                 if x]
+        beeps = edit.bleeps(p, exact + edit.curse_words(d) + extra, cfg)
+        bn = cfg["banners"]
+        files = {
+            "tiktok": edit.banner(main, ROOT / bn["tiktok"], OUT / f"{base}_tiktok.mp4", cfg),
+            "instagram": edit.banner(main, ROOT / bn["instagram"], OUT / f"{base}_instagram.mp4", cfg),
+            "youtube": edit.banner(main, ROOT / bn["youtube"], OUT / f"{base}_youtube.mp4", cfg, beeps=beeps),
+        }
+        main.unlink(missing_ok=True)
+        a_abs = rec["a"] + p["story"][0][0]
+        caps = [f"✏️ <b>Исправлено</b>\n{c}" for c in telegram.captions(d, rec["cand"], vod, beeps, a_abs, cfg)]
+        ok = deliver.send_now(state, files, caps, d["caption"], dict(rec, d=d, caption=caption), "✏️")
+        for f in files.values():
+            f.unlink(missing_ok=True)
+    finally:
+        src.unlink(missing_ok=True)
+    return f"✅ {html.escape(e.get('answer') or 'Готово')}" if ok else "⚠️ Переделал, но Telegram не принял видео."
+
+
+def comp(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Http) -> str | None:
+    vods = {v["id"]: v for v in kick.vods(http, cfg["channel"]["slug"])}
+    sel = [dict(b) for b in rec["sel"] if b["vod"] in vods]
+    if len(sel) < len(rec["sel"]):
+        return "⚠️ Часть записей уже удалена с Kick — переделать подборку не могу."
+    cur = {"title": rec["title"], "moments": [{"#": len(sel) - i, "who": b["who"], "what": b["what"]}
+                                              for i, b in enumerate(sel)]}
+    e = _ask(brain, cfg, instr, cur)
+    if not e:
+        return None
+    title = (e.get("title") or rec["title"]).strip().upper()
+    drop = set(e.get("drop") or [])
+    sel = [b for i, b in enumerate(sel) if len(sel) - i not in drop]
+    if len(sel) < 2:
+        return "⚠️ После этого в подборке почти ничего не останется — не стал."
+    whats = e.get("whats") or []
+    if len(whats) == len(sel):
+        for b, w in zip(sel, whats):
+            b["what"] = str(w)[:60]
+    if title.startswith("ТОП-"):
+        title = re.sub(r"^ТОП-\d+", f"ТОП-{len(sel)}", title)
+    res = compile.build(title, sel, vods, cfg)
+    caps = [f"✏️ <b>Исправлено</b>\n{c}" for c in compile.captions(title, sel, vods, res["beeps"], cfg)]
+    ok = deliver.send_now(state, res["files"], caps, title, dict(rec, title=title, sel=sel), "✏️")
+    for f in res["files"].values():
+        f.unlink(missing_ok=True)
+    return f"✅ {html.escape(e.get('answer') or 'Готово')}" if ok else "⚠️ Переделал, но Telegram не принял видео."

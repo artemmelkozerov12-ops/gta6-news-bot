@@ -21,6 +21,10 @@ class State:
         self.daily: dict = d.get("daily", {})      # "2026-11-28" (по Киеву) → сколько роликов отправлено
         self.beats: list[dict] = d.get("beats", [])  # [{vod, wa, wb, s, e, who, what, power, ts}]
         self.comp: dict = d.get("comp", {})        # {"day", "n", "last_kind", "since"} — подборки
+        self.queue: list[dict] = d.get("queue", [])  # утренняя очередь: [{title, label, caps, files, recipe, ts}]
+        self.delivered: str = d.get("delivered", "")  # день, когда утренняя пачка уже прислана
+        self.posts: dict = d.get("posts", {})      # id сообщения в Telegram → id рецепта (для правок ответом)
+        self.recipes: dict = d.get("recipes", {})  # id рецепта → как ролик собран (запись, окно, решение Gemini)
 
     @classmethod
     def load(cls) -> "State":
@@ -32,7 +36,9 @@ class State:
         self.beats = [b for b in self.beats if b["ts"] >= month]
         self.daily = dict(sorted(self.daily.items())[-14:])
         PATH.write_text(json.dumps({"vods": self.vods, "used": self.used, "daily": self.daily, "beats": self.beats,
-                                    "comp": self.comp}, ensure_ascii=False, indent=1), encoding="utf-8")
+                                    "comp": self.comp, "queue": self.queue, "delivered": self.delivered,
+                                    "posts": self.posts, "recipes": self.recipes}, ensure_ascii=False, indent=1),
+                        encoding="utf-8")
 
     @staticmethod
     def _bag(text: str) -> set[str]:

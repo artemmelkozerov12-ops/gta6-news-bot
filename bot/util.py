@@ -14,7 +14,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 SECRET_NAMES = ("TELEGRAM_BOT_TOKEN", "TELEGRAM_ADMIN_ID", "GEMINI_API_KEY", "GEMINI_API_KEY_2", "GROQ_API_KEY",
                 "TWITCH_CLIENT_ID", "TWITCH_CLIENT_SECRET", "YOUTUBE_API_KEY",
-                "GEMINI_API_KEY_2", "MISTRAL_API_KEY", "OPENROUTER_API_KEY")
+                "MISTRAL_API_KEY", "OPENROUTER_API_KEY", "GH_TOKEN")
 
 
 def load_dotenv(path: Path = ROOT / ".env") -> None:

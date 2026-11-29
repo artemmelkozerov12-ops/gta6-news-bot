@@ -6,6 +6,7 @@ from __future__ import annotations
 import html
 import json
 import os
+import queue
 import threading
 import time
 from pathlib import Path
@@ -37,8 +38,8 @@ def message(text: str) -> None:
         log(f"Telegram sendMessage: HTTP {r.status_code} {r.text[:200]}")
 
 
-def video(p: Path, cap: str) -> bool:
-    """Одно видео отдельным сообщением (когда альбом целиком тяжелее ~50 МБ)."""
+def _send_video(p: Path, cap: str) -> list[int]:
+    """Одно видео отдельным сообщением (запасной путь, если альбом всё-таки тяжелее лимита)."""
     global last_error
     try:
         with p.open("rb") as fh:
@@ -48,49 +49,50 @@ def video(p: Path, cap: str) -> bool:
     except Exception as e:
         last_error = f"{type(e).__name__}: {e}"[:200]
         log(f"Telegram sendVideo: {last_error}")
-        return False
+        return []
     if r.status_code != 200:
         last_error = f"HTTP {r.status_code} {r.text[:200]}"
         log(f"Telegram sendVideo: {last_error}")
-        return False
-    global last_id
-    last_id = r.json().get("result", {}).get("message_id", 0)
-    return True
+        return []
+    return [r.json().get("result", {}).get("message_id", 0)]
 
 
-def album(items: list[tuple[Path, str]]) -> bool:
-    """items: [(видео, подпись HTML)] — одним сообщением-альбомом. Telegram не принимает запрос больше ~50 МБ,
-    поэтому тяжёлый набор уходит тремя отдельными видео подряд."""
+def album(items: list[tuple[Path, str]]) -> list[int]:
+    """items: [(видео, подпись HTML)] — одним сообщением-альбомом. → id сообщений ([] — не отправилось).
+    Файлы ужимаются до ~14 МБ (edit.max_mb), так что 3 версии всегда влезают в один альбом; если вдруг нет —
+    тремя видео подряд, чтобы ролик не потерялся."""
+    global last_error, last_id
     for p, _ in items:
         if p.stat().st_size > LIMIT:
+            last_error = f"{p.name} больше 50 МБ"
             log(f"   {p.name} больше 50 МБ — Telegram не примет")
-            return False
-    if sum(p.stat().st_size for p, _ in items) > 45 * 1024 * 1024:
-        return all([video(p, cap) for p, cap in items])
+            return []
+    if sum(p.stat().st_size for p, _ in items) > 47 * 1024 * 1024:
+        ids = [i for p, cap in items for i in _send_video(p, cap)]
+        last_id = ids[-1] if ids else 0
+        return ids if len(ids) == len(items) else []
     files, media = {}, []
     for i, (p, cap) in enumerate(items):
         files[f"f{i}"] = (p.name, p.open("rb"), "video/mp4")
         media.append({"type": "video", "media": f"attach://f{i}", "caption": cap[:1024], "parse_mode": "HTML",
                       "supports_streaming": True, "width": 1080, "height": 1920})
-    global last_error
     try:
         r = httpx.post(_api("sendMediaGroup"), data={"chat_id": _chat(), "media": json.dumps(media)}, files=files,
                        timeout=600)
     except Exception as e:  # обрыв/таймаут/кривой адрес — не роняем весь цикл
         last_error = f"{type(e).__name__}: {e}"[:200]
         log(f"Telegram sendMediaGroup: {last_error}")
-        return False
+        return []
     finally:
         for f in files.values():
             f[1].close()
     if r.status_code != 200:
         last_error = f"HTTP {r.status_code} {r.text[:200]}"
         log(f"Telegram sendMediaGroup: {last_error}")
-        return False
-    global last_id
-    res = r.json().get("result") or [{}]
-    last_id = res[-1].get("message_id", 0)
-    return True
+        return []
+    ids = [m.get("message_id", 0) for m in r.json().get("result") or []]
+    last_id = ids[-1] if ids else 0
+    return ids
 
 
 last_error = ""
@@ -109,21 +111,35 @@ def _kb(done: set[str]) -> dict:
 def _status(title: str, done: set[str]) -> str:
     if len(done) == len(PLACES):
         return f"✅ <b>Выложено везде</b> · {title}"
-    return f"📌 <b>Куда выложено?</b> · {title}\nНажми, когда выложишь — отмечу ✅"
+    return (f"📌 <b>Куда выложено?</b> · {title}\n"
+            f"Нажми, когда выложишь — отмечу ✅. Поправить ролик — ответь на это сообщение текстом.")
 
 
-def posted_buttons(title: str) -> None:
-    """Под только что отправленным альбомом — сообщение с кнопками TikTok / Instagram / YouTube."""
+def posted_buttons(title: str) -> int:
+    """Под только что отправленным альбомом — сообщение с кнопками TikTok / Instagram / YouTube. → его id."""
     data = {"chat_id": _chat(), "text": _status(html.escape(title[:70]), set()), "parse_mode": "HTML",
             "reply_markup": json.dumps(_kb(set()))}
     if last_id:
         data["reply_parameters"] = json.dumps({"message_id": last_id, "allow_sending_without_reply": True})
     try:
         r = httpx.post(_api("sendMessage"), data=data, timeout=60)
-        if r.status_code != 200:
-            log(f"Telegram кнопки: HTTP {r.status_code} {r.text[:200]}")
+        if r.status_code == 200:
+            return r.json()["result"]["message_id"]
+        log(f"Telegram кнопки: HTTP {r.status_code} {r.text[:200]}")
     except Exception as e:
         log(f"Telegram кнопки: {type(e).__name__}: {e}")
+    return 0
+
+
+def reply(text: str, to: int = 0) -> None:
+    """Короткий ответ на сообщение пользователя (никогда не роняет бота)."""
+    data = {"chat_id": _chat(), "text": text, "parse_mode": "HTML", "disable_web_page_preview": "true"}
+    if to:
+        data["reply_parameters"] = json.dumps({"message_id": to, "allow_sending_without_reply": True})
+    try:
+        httpx.post(_api("sendMessage"), data=data, timeout=60)
+    except Exception as e:
+        log(f"Telegram reply: {type(e).__name__}: {e}")
 
 
 def _on_press(q: dict) -> None:
@@ -146,12 +162,24 @@ def _on_press(q: dict) -> None:
     httpx.post(_api("answerCallbackQuery"), data={"callback_query_id": q["id"], "text": note}, timeout=30)
 
 
+# Текстовые сообщения пользователя (правки роликов) — главный поток забирает их отсюда между делами.
+inbox: "queue.Queue[dict]" = queue.Queue()
+
+
+def _on_message(m: dict) -> None:
+    if str((m.get("from") or {}).get("id")) != _chat() or not m.get("text"):
+        return
+    inbox.put({"text": m["text"].strip(), "id": m["message_id"],
+               "reply_to": (m.get("reply_to_message") or {}).get("message_id", 0)})
+
+
 def _poll() -> None:
     offset, warned = 0, False
     while True:
         try:
             r = httpx.post(_api("getUpdates"), data={"offset": offset, "timeout": 50,
-                                                     "allowed_updates": json.dumps(["callback_query"])}, timeout=70)
+                                                     "allowed_updates": json.dumps(["callback_query", "message"])},
+                           timeout=70)
             if r.status_code == 409:  # стоит вебхук или токен слушает кто-то ещё
                 if not warned:
                     log("Telegram: кнопки не слушаю — токен уже слушает другой процесс или вебхук (409)")
@@ -160,18 +188,20 @@ def _poll() -> None:
                 continue
             for u in r.json().get("result", []):
                 offset = u["update_id"] + 1
-                if u.get("callback_query"):
-                    try:
+                try:
+                    if u.get("callback_query"):
                         _on_press(u["callback_query"])
-                    except Exception as e:
-                        log(f"Telegram кнопка: {type(e).__name__}: {e}")
+                    elif u.get("message"):
+                        _on_message(u["message"])
+                except Exception as e:
+                    log(f"Telegram обновление: {type(e).__name__}: {e}")
         except Exception as e:
             log(f"Telegram getUpdates: {type(e).__name__}: {e}")
             time.sleep(15)
 
 
 def listen_buttons() -> None:
-    """Слушать нажатия кнопок в фоне, пока бот работает (между запусками Telegram копит нажатия до 24 ч)."""
+    """Слушать кнопки и сообщения в фоне, пока бот работает (между запусками Telegram копит их до 24 ч)."""
     threading.Thread(target=_poll, daemon=True, name="buttons").start()
 
 
