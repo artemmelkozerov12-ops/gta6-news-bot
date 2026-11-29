@@ -1,26 +1,35 @@
-[00:54:37] 🎬 «Хто поїде дудому Василь чи Дімон?» (25.11, 5.7 ч) — уже сделано 0
-[00:54:37] 🔎 [10/10] 4:43:10–4:45:40 (всплеск звука)
-[00:54:39] Whisper: загружаю модель base
+[00:59:59] 🎬 «Хто поїде дудому Василь чи Дімон?» (25.11, 5.7 ч) — уже сделано 0
+[00:59:59] 🔎 [10/10] 4:43:10–4:45:40 (всплеск звука)
+[01:00:00] Whisper: загружаю модель base
 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
-[0;93m2026-11-29 00:54:41.352423857 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
-[00:57:39]    Gemini gemini-3.8-flash (ключ 1): HTTP 504 — отдыхает 20 мин
-[00:57:39]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[00:57:39]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[00:57:42]    Gemini gemini-3.5-flash (ключ 2): HTTP 503 — отдыхает 20 мин
-[00:57:47]    Gemini gemini-4-hydrogen (ключ 1): HTTP 503 — отдыхает 20 мин
-[00:57:51]    Gemini gemini-4-hydrogen (ключ 2): HTTP 503 — отдыхает 20 мин
-[00:57:51]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[00:57:51]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[00:57:51]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
-[00:57:51]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
-[00:57:54]    (Whisper 38 с, Gemini 157 с)
-[00:57:54]    → 8/10 [gemini-3.5-flash-lite] «пов: ти проїбали раунд знову» — Колотай эмоционально бомбит после проигранного раунда в CS, а Олега дико пробивает на истерический смех, пока 
-[00:58:36]    👀 проверка зрителем: 6/10, понятно=True, завязка=True, развязка=True, концовка=True — слишком типичная и монотонная эмоциональная реакция стримера на неудачу в игре
-[00:58:36] Whisper: загружаю модель medium
-[00:59:05]    1125_16990_tiktok.mp4: видео 15.3 с + баннер 4.4 с с 9.8 по 14.2 с → итог 19.7 с
-[00:59:15]    1125_16990_instagram.mp4: видео 15.3 с + баннер 4.4 с с 9.8 по 14.2 с → итог 19.7 с
-[00:59:25]    1125_16990_youtube.mp4: видео 15.3 с + баннер 4.4 с с 9.8 по 14.2 с → итог 19.7 с
-[00:59:25] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
+[0;93m2026-11-29 01:00:02.792783357 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+[01:01:12]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[01:01:12]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[01:01:12]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[01:01:13]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[01:01:13]    Gemini gemini-4-hydrogen (ключ 1): HTTP 429 — отдыхает 180 мин
+[01:01:13]    Gemini gemini-4-hydrogen (ключ 2): HTTP 429 — отдыхает 180 мин
+[01:01:13]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[01:01:13]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[01:01:14]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
+[01:01:14]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
+[01:01:17]    (Whisper 36 с, Gemini 40 с)
+[01:01:17]    → 3/10 [gemini-3.5-flash-lite] «» — Момент с проигрышем в CS:GO и матами, нет четкой истории и понятной завязки для зрителя вне стрима
+[01:01:17]    запись разобрана: нарезок 0
+[01:01:19] 🎬 «Розсміши Евеліна» (24.11, 4.3 ч) — уже сделано 0
+[01:01:30]    клипов зрителей во время эфира: 1
+[01:04:15]    громкость: 4.3 ч
+[01:04:21]    чат: 656 сообщений, «смех»: 114 (3.0 мин на сигналы)
+[01:04:21] 🔎 [1/10] 0:00:00–0:02:30 (чат: 20 сообщ., смех 7)
+[01:05:07]    (Whisper 12 с, Gemini 29 с)
+[01:05:07]    → 8/10 [gemini-3.5-flash-lite] «пов: спалил очко на стриме» — Стример случайно спалил личные данные на трансляции, запаниковал, вырубил эфир и обсуждает эпичный косяк с бан
+[01:05:07]    🧺 в копилку подборок: +1 (всего 11)
+[01:06:11]    👀 проверка зрителем: 6/10, понятно=True, завязка=True, развязка=True, концовка=True — нет
+[01:06:11] Whisper: загружаю модель medium
+[01:06:55]    1124_0_tiktok.mp4: видео 19.8 с + баннер 4.4 с с 12.1 по 16.5 с → итог 24.2 с
+[01:07:09]    1124_0_instagram.mp4: видео 19.8 с + баннер 4.4 с с 12.1 по 16.5 с → итог 24.2 с
+[01:07:21]    1124_0_youtube.mp4: видео 19.8 с + баннер 4.4 с с 12.1 по 16.5 с → итог 24.2 с
+[01:07:21] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
 Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 340, in run
     made, tired = process(vod, http, brain, state, cfg, 1, send)
