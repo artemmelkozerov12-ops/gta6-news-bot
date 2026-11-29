@@ -1,19 +1,26 @@
-[00:50:58] 🎬 «Хто поїде дудому Василь чи Дімон?» (25.11, 5.7 ч) — уже сделано 0
-[00:50:58] 🔎 [10/10] 4:43:10–4:45:40 (всплеск звука)
-[00:51:04] Whisper: загружаю модель base
+[00:54:37] 🎬 «Хто поїде дудому Василь чи Дімон?» (25.11, 5.7 ч) — уже сделано 0
+[00:54:37] 🔎 [10/10] 4:43:10–4:45:40 (всплеск звука)
+[00:54:39] Whisper: загружаю модель base
 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
-[0;93m2026-11-29 00:51:06.877874243 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
-[00:51:43]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[00:51:43]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[00:51:53]    (Whisper 17 с, Gemini 33 с)
-[00:51:53]    → 8/10 [gemini-3.5-flash] «ПОВ: ТИММЕЙТ СЛИЛ САМЫЙ ВАЖНЫЙ РАУНД» — Завязка: Олег случайно убивает своего тиммейта во время раунда. Развязка: раунд сливается и вся комната взрыва
-[00:51:53]    🧺 в копилку подборок: +1 (всего 11)
-[00:52:55]    👀 проверка зрителем: 7/10, понятно=True, завязка=True, развязка=True, концовка=True — нет
-[00:52:55] Whisper: загружаю модель medium
-[00:53:33]    1125_16990_tiktok.mp4: видео 23.7 с + баннер 4.4 с с 14.1 по 18.5 с → итог 28.1 с
-[00:53:48]    1125_16990_instagram.mp4: видео 23.7 с + баннер 4.4 с с 14.1 по 18.5 с → итог 28.1 с
-[00:54:04]    1125_16990_youtube.mp4: видео 23.7 с + баннер 4.4 с с 14.1 по 18.5 с → итог 28.1 с
-[00:54:04] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
+[0;93m2026-11-29 00:54:41.352423857 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+[00:57:39]    Gemini gemini-3.8-flash (ключ 1): HTTP 504 — отдыхает 20 мин
+[00:57:39]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[00:57:39]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[00:57:42]    Gemini gemini-3.5-flash (ключ 2): HTTP 503 — отдыхает 20 мин
+[00:57:47]    Gemini gemini-4-hydrogen (ключ 1): HTTP 503 — отдыхает 20 мин
+[00:57:51]    Gemini gemini-4-hydrogen (ключ 2): HTTP 503 — отдыхает 20 мин
+[00:57:51]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[00:57:51]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[00:57:51]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
+[00:57:51]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
+[00:57:54]    (Whisper 38 с, Gemini 157 с)
+[00:57:54]    → 8/10 [gemini-3.5-flash-lite] «пов: ти проїбали раунд знову» — Колотай эмоционально бомбит после проигранного раунда в CS, а Олега дико пробивает на истерический смех, пока 
+[00:58:36]    👀 проверка зрителем: 6/10, понятно=True, завязка=True, развязка=True, концовка=True — слишком типичная и монотонная эмоциональная реакция стримера на неудачу в игре
+[00:58:36] Whisper: загружаю модель medium
+[00:59:05]    1125_16990_tiktok.mp4: видео 15.3 с + баннер 4.4 с с 9.8 по 14.2 с → итог 19.7 с
+[00:59:15]    1125_16990_instagram.mp4: видео 15.3 с + баннер 4.4 с с 9.8 по 14.2 с → итог 19.7 с
+[00:59:25]    1125_16990_youtube.mp4: видео 15.3 с + баннер 4.4 с с 9.8 по 14.2 с → итог 19.7 с
+[00:59:25] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
 Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 340, in run
     made, tired = process(vod, http, brain, state, cfg, 1, send)
@@ -21,12 +28,9 @@ Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 206, in process
     ok = telegram.album([(f["tiktok"], caps[0]), (f["instagram"], caps[1]), (f["youtube"], caps[2])]) \
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 59, in album
-    return all([video(p, cap) for p, cap in items])
-                ^^^^^^^^^^^^^
-  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 37, in video
-    r = httpx.post(_api("sendVideo"), data={"chat_id": _chat(), "caption": cap[:1024], "parse_mode": "HTML",
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 67, in album
+    r = httpx.post(_api("sendMediaGroup"), data={"chat_id": _chat(), "media": json.dumps(media)}, files=files,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_api.py", line 304, in post
     return request(
            ^^^^^^^^
