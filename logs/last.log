@@ -1,27 +1,21 @@
-[04:24:28] 🎬 «Вася не може попасти в туалет (Вамос Пє
+[04:28:54] 🎬 «Вася не може попасти в туалет (Вамос Пє
 Гамос лудоман)» (21.11, 4.8 ч) — уже сделано 0
-[04:24:28] 🔎 [2/10] 0:22:30–0:25:00 (чат: 7 сообщ., смех 5)
-[04:24:29] Whisper: загружаю модель base
+[04:28:54] 🔎 [2/10] 0:22:30–0:25:00 (чат: 7 сообщ., смех 5)
+[04:28:56] Whisper: загружаю модель base
 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
-[04:25:14]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[04:25:14]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[04:25:14]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[04:25:14]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[04:25:15]    Gemini gemini-4-hydrogen (ключ 1): HTTP 429 — отдыхает 180 мин
-[04:25:15]    Gemini gemini-4-hydrogen (ключ 2): HTTP 429 — отдыхает 180 мин
-[04:25:15]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[04:25:15]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[04:25:15]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
-[04:25:16]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
-[04:25:18]    (Whisper 19 с, Gemini 31 с)
-[04:25:18]    → 9/10 [gemini-3.5-flash-lite] «ПОВ: СТРАХОВКА СЛЕТЕЛА НА АТТРАКЦИОНЕ» — Колотай показывает нарезку, как Василь в VR-очках катается на аттракционе и дико орёт от страха, а друзья угар
-[04:25:18]    🧺 в копилку подборок: +2 (всего 26)
-[04:26:42]    👀 проверка зрителем: 6/10, понятно=True, завязка=True, развязка=True, концовка=True — скучноватое и затянутое вступление с разглядыванием телефона
-[04:26:42] Whisper: загружаю модель medium
-[04:27:29]    1121_1350_tiktok.mp4: видео 25.2 с + баннер 4.4 с с 14.8 по 19.2 с → итог 29.6 с
-[04:27:55]    1121_1350_instagram.mp4: видео 25.2 с + баннер 4.4 с с 14.8 по 19.2 с → итог 29.6 с
-[04:28:21]    1121_1350_youtube.mp4: видео 25.2 с + баннер 4.4 с с 14.8 по 19.2 с → итог 29.6 с
-[04:28:21] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
+[0;93m2026-11-29 04:28:58.645946406 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+[04:29:41]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[04:30:02]    Gemini gemini-3.8-flash (ключ 2): HTTP 503 — отдыхает 20 мин
+[04:30:02]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[04:30:19]    (Whisper 15 с, Gemini 68 с)
+[04:30:19]    → 8/10 [gemini-3.5-flash] «ПОВ: ЛОГІКА ВАСИЛЯ В ТУАЛЕТІ» — Колотай рассказывает историю, как зашёл в туалет и увидел бумагу на полу, а Василь объяснил, что просто не был
+[04:30:19]    🧺 в копилку подборок: +3 (всего 27)
+[04:31:25]    👀 проверка зрителем: 7/10, понятно=True, завязка=True, развязка=True, концовка=True — нет
+[04:31:26] Whisper: загружаю модель medium
+[04:32:10]    1121_1350_tiktok.mp4: видео 18.7 с + баннер 4.4 с с 11.6 по 16.0 с → итог 23.1 с
+[04:32:28]    1121_1350_instagram.mp4: видео 18.7 с + баннер 4.4 с с 11.6 по 16.0 с → итог 23.1 с
+[04:32:45]    1121_1350_youtube.mp4: видео 18.7 с + баннер 4.4 с с 11.6 по 16.0 с → итог 23.1 с
+[04:32:45] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
 Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 340, in run
     made, tired = process(vod, http, brain, state, cfg, 1, send)
@@ -29,12 +23,9 @@ Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 206, in process
     ok = telegram.album([(f["tiktok"], caps[0]), (f["instagram"], caps[1]), (f["youtube"], caps[2])]) \
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 59, in album
-    return all([video(p, cap) for p, cap in items])
-                ^^^^^^^^^^^^^
-  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 37, in video
-    r = httpx.post(_api("sendVideo"), data={"chat_id": _chat(), "caption": cap[:1024], "parse_mode": "HTML",
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 67, in album
+    r = httpx.post(_api("sendMediaGroup"), data={"chat_id": _chat(), "media": json.dumps(media)}, files=files,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_api.py", line 304, in post
     return request(
            ^^^^^^^^
