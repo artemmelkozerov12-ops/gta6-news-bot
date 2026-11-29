@@ -1,27 +1,28 @@
-[07:28:34] 🎬 «Всі Евеліни в Зборі Го» (20.11, 4.5 ч) — уже сделано 0
-[07:28:34] 🔎 [1/10] 0:06:20–0:08:50 (чат: 16 сообщ., смех 7)
-[07:28:36] Whisper: загружаю модель base
+[07:33:00] 🎬 «Всі Евеліни в Зборі Го» (20.11, 4.5 ч) — уже сделано 0
+[07:33:00] 🔎 [1/10] 0:06:20–0:08:50 (чат: 16 сообщ., смех 7)
+[07:33:02] Whisper: загружаю модель base
 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
-[0;93m2026-11-29 07:28:39.805044677 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
-[07:29:18]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[07:29:19]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[07:29:19]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[07:29:44]    (Whisper 14 с, Gemini 54 с)
-[07:29:44]    → 8/10 [gemini-3.5-flash] «ПОВ: НОВИЙ СПОР НА 500$ І БОТОКС В ГУБИ» — Колотай пропонує Бобру новий спор на 500$ не пити місяць, але з умовою вколювання ботоксу в губи у разі програ
-[07:29:44]    🧺 в копилку подборок: +2 (всего 29)
-[07:30:55]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[07:30:56]    Gemini gemini-4-hydrogen (ключ 1): HTTP 429 — отдыхает 180 мин
-[07:30:56]    Gemini gemini-4-hydrogen (ключ 2): HTTP 429 — отдыхает 180 мин
-[07:30:56]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[07:30:56]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[07:30:56]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
-[07:30:56]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
-[07:31:04]    👀 проверка зрителем: 6/10, понятно=True, завязка=True, развязка=True, концовка=True — нет
-[07:31:04] Whisper: загружаю модель medium
-[07:31:50]    1120_380_tiktok.mp4: видео 25.5 с + баннер 4.4 с с 14.9 по 19.4 с → итог 29.9 с
-[07:32:10]    1120_380_instagram.mp4: видео 25.5 с + баннер 4.4 с с 14.9 по 19.4 с → итог 29.9 с
-[07:32:30]    1120_380_youtube.mp4: видео 25.5 с + баннер 4.4 с с 14.9 по 19.4 с → итог 29.9 с
-[07:32:30] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
+[0;93m2026-11-29 07:33:05.309579918 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+[07:33:40]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[07:33:41]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[07:33:41]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[07:33:41]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[07:33:41]    Gemini gemini-4-hydrogen (ключ 1): HTTP 429 — отдыхает 180 мин
+[07:33:41]    Gemini gemini-4-hydrogen (ключ 2): HTTP 429 — отдыхает 180 мин
+[07:33:42]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[07:33:42]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[07:33:42]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
+[07:33:42]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
+[07:33:56]    Gemini gemini-3.5-flash-lite (ключ 1): HTTP 503 — отдыхает 20 мин
+[07:34:04]    (Whisper 12 с, Gemini 51 с)
+[07:34:04]    → 8/10 [gemini-3.5-flash-lite] «пов: ставки на бобра» — Колотай предлагает Бобру пари на 500 долларов: не пить месяц, а если сорвется — колоть ботокс в губы.
+[07:34:04]    🧺 в копилку подборок: +1 (всего 28)
+[07:35:08]    👀 проверка зрителем: 6/10, понятно=True, завязка=True, развязка=True, концовка=True — слишком монотонная подача истории
+[07:35:08] Whisper: загружаю модель medium
+[07:35:47]    1120_380_tiktok.mp4: видео 23.4 с + баннер 4.4 с с 13.9 по 18.3 с → итог 27.8 с
+[07:36:04]    1120_380_instagram.mp4: видео 23.4 с + баннер 4.4 с с 13.9 по 18.3 с → итог 27.8 с
+[07:36:22]    1120_380_youtube.mp4: видео 23.4 с + баннер 4.4 с с 13.9 по 18.3 с → итог 27.8 с
+[07:36:22] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
 Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 340, in run
     made, tired = process(vod, http, brain, state, cfg, 1, send)
