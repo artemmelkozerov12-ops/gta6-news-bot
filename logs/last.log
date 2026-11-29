@@ -1,26 +1,27 @@
-[07:05:21] 🎬 «Всі Евеліни в Зборі Го» (20.11, 4.5 ч) — уже сделано 0
-[07:05:21] 🔎 [1/10] 0:06:20–0:08:50 (чат: 16 сообщ., смех 7)
-[07:05:22] Whisper: загружаю модель base
+[07:09:34] 🎬 «Всі Евеліни в Зборі Го» (20.11, 4.5 ч) — уже сделано 0
+[07:09:34] 🔎 [1/10] 0:06:20–0:08:50 (чат: 16 сообщ., смех 7)
+[07:09:40] Whisper: загружаю модель base
 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
-[07:06:01]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[07:06:01]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[07:06:01]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[07:06:01]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[07:06:03]    Gemini gemini-4-hydrogen (ключ 1): HTTP 503 — отдыхает 20 мин
-[07:06:03]    Gemini gemini-4-hydrogen (ключ 2): HTTP 429 — отдыхает 180 мин
-[07:06:03]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[07:06:03]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[07:06:03]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
-[07:06:03]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
-[07:06:11]    (Whisper 12 с, Gemini 37 с)
-[07:06:11]    → 8/10 [gemini-3.5-flash-lite] «пов: споришь с колотаем на ботокс» — Колотай предлагает Бобру новый спор на 500 долларов: не пить месяц, а если сорвется — вколоть ботокс в губы, ч
-[07:06:11]    🧺 в копилку подборок: +1 (всего 28)
-[07:07:26]    👀 проверка зрителем: 6/10, понятно=True, завязка=True, развязка=True, концовка=True — Странный и специфический юмор стримера, который зайдёт не каждому.
-[07:07:26] Whisper: загружаю модель medium
-[07:08:12]    1120_380_tiktok.mp4: видео 23.8 с + баннер 4.4 с с 14.1 по 18.5 с → итог 28.2 с
-[07:08:36]    1120_380_instagram.mp4: видео 23.8 с + баннер 4.4 с с 14.1 по 18.5 с → итог 28.2 с
-[07:08:59]    1120_380_youtube.mp4: видео 23.8 с + баннер 4.4 с с 14.1 по 18.5 с → итог 28.2 с
-[07:08:59] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
+[0;93m2026-11-29 07:09:43.237061563 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+[07:10:36]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[07:10:36]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[07:10:37]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[07:10:37]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[07:10:44]    Gemini gemini-4-hydrogen (ключ 1): HTTP 503 — отдыхает 20 мин
+[07:10:44]    Gemini gemini-4-hydrogen (ключ 2): HTTP 429 — отдыхает 180 мин
+[07:10:44]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[07:10:45]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[07:10:45]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
+[07:10:45]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
+[07:10:54]    (Whisper 21 с, Gemini 53 с)
+[07:10:54]    → 8/10 [gemini-3.5-flash-lite] «ПОВ: ЗАСЛУЖЕНЫЙ СПОР ДЛЯ БОБРА» — Колотай предлагает Бобру новый жесткий спор на 500 долларов и ботокс в губы за срыв, зрители в комнате реагиру
+[07:10:54]    🧺 в копилку подборок: +1 (всего 28)
+[07:12:31]    👀 проверка зрителем: 6/10, понятно=True, завязка=True, развязка=True, концовка=True — слишком затянутая монологическая подводка к спору
+[07:12:31] Whisper: загружаю модель medium
+[07:13:32]    1120_380_tiktok.mp4: видео 23.4 с + баннер 4.4 с с 13.9 по 18.3 с → итог 27.8 с
+[07:14:03]    1120_380_instagram.mp4: видео 23.4 с + баннер 4.4 с с 13.9 по 18.3 с → итог 27.8 с
+[07:14:34]    1120_380_youtube.mp4: видео 23.4 с + баннер 4.4 с с 13.9 по 18.3 с → итог 27.8 с
+[07:14:34] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
 Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 340, in run
     made, tired = process(vod, http, brain, state, cfg, 1, send)
