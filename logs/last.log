@@ -1,20 +1,26 @@
-[00:07:33] 🎬 «Хто поїде дудому Василь чи Дімон?» (25.11, 5.7 ч) — уже сделано 0
-[00:07:33] 🔎 [10/10] 4:43:10–4:45:40 (всплеск звука)
-[00:07:38] Whisper: загружаю модель base
+[00:12:56] 🎬 «Хто поїде дудому Василь чи Дімон?» (25.11, 5.7 ч) — уже сделано 0
+[00:12:56] 🔎 [10/10] 4:43:10–4:45:40 (всплеск звука)
+[00:13:05] Whisper: загружаю модель base
 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
-[0;93m2026-11-29 00:07:40.108896467 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
-[00:08:50]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[00:09:08]    (Whisper 37 с, Gemini 53 с)
-[00:09:08]    → 8/10 [gemini-3.8-flash] «КОЛИ ДРУГ ДУЖЕ «ДОПОМАГАЄ» В КАТЦІ» — Заруба в CS переростає в істеричний крик «Закрий єбало!» і дикий регіт усієї кімнати.
-[00:09:08]    🧺 в копилку подборок: +2 (всего 12)
-[00:10:26]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[00:10:27]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[00:10:43]    👀 проверка зрителем: 7/10, понятно=True, завязка=True, развязка=True, концовка=True — нет
-[00:10:43] Whisper: загружаю модель medium
-[00:11:33]    1125_16990_tiktok.mp4: видео 19.5 с + баннер 4.4 с с 11.9 по 16.4 с → итог 23.9 с
-[00:11:55]    1125_16990_instagram.mp4: видео 19.5 с + баннер 4.4 с с 11.9 по 16.4 с → итог 23.9 с
-[00:12:18]    1125_16990_youtube.mp4: видео 19.5 с + баннер 4.4 с с 11.9 по 16.4 с → итог 23.9 с
-[00:12:18] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
+[00:13:54]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[00:13:54]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[00:14:15]    Gemini gemini-3.5-flash (ключ 1): HTTP 503 — отдыхает 20 мин
+[00:14:33]    (Whisper 24 с, Gemini 65 с)
+[00:14:33]    → 8/10 [gemini-3.5-flash] «ПОВ: ПРОИГРАЛИ САМЫЙ ВАЖНЫЙ РАУНД В CS2» — Завязка: тиммейт погибает и надеется на Олега в файте. Развязка: слив раунда, удар по столу и истерический сме
+[00:14:33]    🧺 в копилку подборок: +1 (всего 11)
+[00:15:44]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[00:15:44]    Gemini gemini-4-hydrogen (ключ 1): HTTP 429 — отдыхает 180 мин
+[00:17:44]    Gemini gemini-4-hydrogen: ReadTimeout — отдыхает 20 мин
+[00:17:44]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[00:17:44]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[00:17:45]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
+[00:17:45]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
+[00:17:46]    👀 проверка зрителем: 7/10, понятно=True, завязка=True, развязка=True, концовка=True — нет
+[00:17:46] Whisper: загружаю модель medium
+[00:18:33]    1125_16990_tiktok.mp4: видео 22.9 с + баннер 4.4 с с 13.7 по 18.1 с → итог 27.3 с
+[00:18:54]    1125_16990_instagram.mp4: видео 22.9 с + баннер 4.4 с с 13.7 по 18.1 с → итог 27.3 с
+[00:19:15]    1125_16990_youtube.mp4: видео 22.9 с + баннер 4.4 с с 13.7 по 18.1 с → итог 27.3 с
+[00:19:15] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
 Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 340, in run
     made, tired = process(vod, http, brain, state, cfg, 1, send)
@@ -22,9 +28,12 @@ Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 206, in process
     ok = telegram.album([(f["tiktok"], caps[0]), (f["instagram"], caps[1]), (f["youtube"], caps[2])]) \
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 67, in album
-    r = httpx.post(_api("sendMediaGroup"), data={"chat_id": _chat(), "media": json.dumps(media)}, files=files,
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 59, in album
+    return all([video(p, cap) for p, cap in items])
+                ^^^^^^^^^^^^^
+  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 37, in video
+    r = httpx.post(_api("sendVideo"), data={"chat_id": _chat(), "caption": cap[:1024], "parse_mode": "HTML",
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_api.py", line 304, in post
     return request(
            ^^^^^^^^
