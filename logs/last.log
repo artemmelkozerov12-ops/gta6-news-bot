@@ -1,26 +1,26 @@
-[02:09:22] 🎬 «Синок мене кинув.(Евеліни як обично) короче науй псам» (23.11, 5.1 ч) — уже сделано 0
-[02:09:22] 🔎 [8/10] 0:20:20–0:22:50 (чат: 8 сообщ., смех 2)
-[02:09:27] Whisper: загружаю модель base
+[02:14:18] 🎬 «Синок мене кинув.(Евеліни як обично) короче науй псам» (23.11, 5.1 ч) — уже сделано 0
+[02:14:18] 🔎 [8/10] 0:20:20–0:22:50 (чат: 8 сообщ., смех 2)
+[02:14:21] Whisper: загружаю модель base
 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
-[0;93m2026-11-29 02:09:30.060750451 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
-[02:10:12]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[02:10:13]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[02:10:13]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[02:10:13]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[02:10:13]    Gemini gemini-4-hydrogen (ключ 1): HTTP 429 — отдыхает 180 мин
-[02:10:13]    Gemini gemini-4-hydrogen (ключ 2): HTTP 429 — отдыхает 180 мин
-[02:10:14]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[02:10:14]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[02:10:14]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
-[02:10:14]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
-[02:10:18]    (Whisper 14 с, Gemini 38 с)
-[02:10:18]    → 8/10 [gemini-3.5-flash-lite] «пов: скамер просит еще бабок» — Колотай рассказывает смешную историю про скамера, который просил деньги на билет и придумывал нелепые отговорк
-[02:11:45]    👀 проверка зрителем: 7/10, понятно=True, завязка=True, развязка=True, концовка=True — нет
-[02:11:45] Whisper: загружаю модель medium
-[02:12:49]    1123_1220_tiktok.mp4: видео 25.3 с + баннер 4.4 с с 14.8 по 19.2 с → итог 29.7 с
-[02:13:13]    1123_1220_instagram.mp4: видео 25.3 с + баннер 4.4 с с 14.8 по 19.2 с → итог 29.7 с
-[02:13:37]    1123_1220_youtube.mp4: видео 25.3 с + баннер 4.4 с с 14.8 по 19.2 с → итог 29.7 с
-[02:13:37] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
+[02:15:12]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[02:15:13]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[02:15:13]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[02:15:13]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[02:15:13]    Gemini gemini-4-hydrogen (ключ 1): HTTP 429 — отдыхает 180 мин
+[02:15:14]    Gemini gemini-4-hydrogen (ключ 2): HTTP 429 — отдыхает 180 мин
+[02:15:14]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[02:15:14]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[02:15:14]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
+[02:15:14]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
+[02:15:18]    (Whisper 26 с, Gemini 31 с)
+[02:15:18]    → 8/10 [gemini-3.5-flash-lite] «пов: скинул мошеннику на билет» — Завязка — Колотай рассказывает историю про типичного мошенника-брата, который выпросил денег на поездку домой,
+[02:15:18]    🧺 в копилку подборок: +1 (всего 21)
+[02:16:36]    👀 проверка зрителем: 6/10, понятно=True, завязка=True, развязка=True, концовка=True — немного затянуто повествование
+[02:16:36] Whisper: загружаю модель medium
+[02:18:13]    1123_1220_tiktok.mp4: видео 25.2 с + баннер 4.4 с с 14.8 по 19.2 с → итог 29.6 с
+[02:18:37]    1123_1220_instagram.mp4: видео 25.2 с + баннер 4.4 с с 14.8 по 19.2 с → итог 29.6 с
+[02:19:02]    1123_1220_youtube.mp4: видео 25.2 с + баннер 4.4 с с 14.8 по 19.2 с → итог 29.6 с
+[02:19:02] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
 Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 340, in run
     made, tired = process(vod, http, brain, state, cfg, 1, send)
