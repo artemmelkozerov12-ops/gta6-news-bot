@@ -1,26 +1,27 @@
-[00:19:55] 🎬 «Хто поїде дудому Василь чи Дімон?» (25.11, 5.7 ч) — уже сделано 0
-[00:19:55] 🔎 [10/10] 4:43:10–4:45:40 (всплеск звука)
-[00:19:56] Whisper: загружаю модель base
+[00:25:48] 🎬 «Хто поїде дудому Василь чи Дімон?» (25.11, 5.7 ч) — уже сделано 0
+[00:25:48] 🔎 [10/10] 4:43:10–4:45:40 (всплеск звука)
+[00:25:57] Whisper: загружаю модель base
 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
-[00:20:45]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[00:21:43]    (Whisper 25 с, Gemini 82 с)
-[00:21:43]    → 8/10 [gemini-3.8-flash] «КОЛИ ТІММЕЙТ НЕ ЗАТИКАЄТЬСЯ» — Тіммейт починає скиглити після смерті, і Олег зривається з криком «Закрий єбало!» та розривається від сміху.
-[00:21:43]    🧺 в копилку подборок: +2 (всего 12)
-[00:22:48]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[00:22:48]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[00:22:48]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[00:22:48]    Gemini gemini-4-hydrogen (ключ 1): HTTP 429 — отдыхает 180 мин
-[00:22:48]    Gemini gemini-4-hydrogen (ключ 2): HTTP 429 — отдыхает 180 мин
-[00:22:48]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[00:22:48]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
-[00:22:48]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
-[00:22:48]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
-[00:22:50]    👀 проверка зрителем: 8/10, понятно=True, завязка=True, развязка=True, концовка=True — нет
-[00:22:50] Whisper: загружаю модель medium
-[00:24:35]    1125_16990_tiktok.mp4: видео 21.3 с + баннер 4.4 с с 12.8 по 17.2 с → итог 25.7 с
-[00:24:55]    1125_16990_instagram.mp4: видео 21.3 с + баннер 4.4 с с 12.8 по 17.2 с → итог 25.7 с
-[00:25:15]    1125_16990_youtube.mp4: видео 21.3 с + баннер 4.4 с с 12.8 по 17.2 с → итог 25.7 с
-[00:25:15] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
+[0;93m2026-11-29 00:26:00.249516039 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+[00:29:21]    Gemini gemini-3.8-flash (ключ 1): HTTP 504 — отдыхает 20 мин
+[00:31:20]    Gemini gemini-3.8-flash (ключ 2): HTTP 504 — отдыхает 20 мин
+[00:31:21]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[00:31:32]    (Whisper 56 с, Gemini 279 с)
+[00:31:32]    → 7/10 [gemini-3.5-flash] «ПОВ: ОЛЕГ СЛИЛ САМЫЙ ВАЖНЫЙ КЛАТЧ» — Олег остаётся в клатче в CS2, проигрывает раунд и под крики друзей выпадает в дикую истерику до слёз.
+[00:32:58]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[00:32:58]    Gemini gemini-4-hydrogen (ключ 1): HTTP 429 — отдыхает 180 мин
+[00:32:58]    Gemini gemini-4-hydrogen (ключ 2): HTTP 429 — отдыхает 180 мин
+[00:32:58]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[00:32:58]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[00:32:58]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
+[00:32:58]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
+[00:33:03]    Gemini gemini-3.5-flash-lite (ключ 1): HTTP 503 — отдыхает 20 мин
+[00:33:14]    👀 проверка зрителем: 6/10, понятно=True, завязка=True, развязка=True, концовка=True — слишком много хаотичных эмоций и криков
+[00:33:14] Whisper: загружаю модель medium
+[00:34:14]    1125_16990_tiktok.mp4: видео 23.4 с + баннер 4.4 с с 13.9 по 18.3 с → итог 27.8 с
+[00:34:40]    1125_16990_instagram.mp4: видео 23.4 с + баннер 4.4 с с 13.9 по 18.3 с → итог 27.8 с
+[00:35:06]    1125_16990_youtube.mp4: видео 23.4 с + баннер 4.4 с с 13.9 по 18.3 с → итог 27.8 с
+[00:35:06] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
 Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 340, in run
     made, tired = process(vod, http, brain, state, cfg, 1, send)
