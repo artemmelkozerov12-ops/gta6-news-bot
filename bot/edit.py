@@ -30,6 +30,27 @@ def _snap(t: float, words: list, start: bool) -> float:
     return t
 
 
+def phrase_start(t: float, words: list, back: float = 4.0, gap: float = 0.45) -> float:
+    """Сдвинуть начало назад к началу фразы (пауза ≥ gap перед словом), не дальше back секунд."""
+    ws = [w for w in words if w[1] < t + 0.05]
+    i = len(ws) - 1
+    while i > 0 and ws[i][1] - ws[i - 1][2] < gap and t - ws[i - 1][1] <= back:
+        i -= 1
+    return max(0.0, ws[i][1] - 0.08) if ws and t - ws[i][1] <= back else t
+
+
+def phrase_end(t: float, words: list, fwd: float = 4.0, gap: float = 0.45) -> float:
+    """Продлить конец до конца фразы: пока следующее слово идёт без паузы — люди договаривают."""
+    end = t
+    for w, a, b in words:
+        if b <= end - 0.05:
+            continue
+        if a - end > gap or b - t > fwd:
+            break
+        end = max(end, b + 0.12)
+    return end
+
+
 def plan(d: dict, words: list, cfg: dict, win_dur: float) -> dict | None:
     e = cfg["edit"]
     sp = float(e["speed"])
@@ -64,12 +85,16 @@ def plan(d: dict, words: list, cfg: dict, win_dur: float) -> dict | None:
     def total() -> float:
         return ((he - hs) + sum(b - a for a, b in merged)) / sp
 
-    # короче 15 с — добираем ЗАВЯЗКУ (до момента): после панчлайна — максимум 2 с реакции, иначе смысл теряется
+    # люди должны договорить: начало — с начала фразы, конец — когда фраза закончилась
+    merged[0][0] = phrase_start(merged[0][0], words)
+    merged[-1][1] = min(win_dur, phrase_end(merged[-1][1], words))
+    # короче минимума — добираем ЗАВЯЗКУ (до момента): после панчлайна — немного реакции, иначе смысл теряется
+    react = float(e.get("reaction", 2.0))
     end0, guard = merged[-1][1], 0
     while total() < e["min_video"] and guard < 80:
         guard += 1
-        if merged[-1][1] < min(win_dur, end0 + 2.0) - 0.05:
-            merged[-1][1] = min(win_dur, end0 + 2.0, merged[-1][1] + 0.5)
+        if merged[-1][1] < min(win_dur, end0 + react) - 0.05:
+            merged[-1][1] = min(win_dur, end0 + react, merged[-1][1] + 0.5)
         elif merged[0][0] > 0.3:
             merged[0][0] = max(0.0, merged[0][0] - 0.5)
         else:
@@ -83,7 +108,10 @@ def plan(d: dict, words: list, cfg: dict, win_dur: float) -> dict | None:
         over = (total() - e["max_video"]) * sp + 0.05
         a, b = merged[0]
         if b - a - over > 2.0:
-            merged[0][0] = _snap(a + over, words, True)
+            cut = _snap(a + over, words, True)  # лучше начать с начала следующей фразы, чем с середины
+            nxt = [w[1] - 0.08 for i, w in enumerate(words) if cut <= w[1] <= cut + 3 and w[1] < b - 2
+                   and (i == 0 or w[1] - words[i - 1][2] >= 0.45)]
+            merged[0][0] = nxt[0] if nxt else cut
             break
         merged.pop(0)
     if not merged:
@@ -198,6 +226,7 @@ def _ass(path: Path, events: list[tuple[str, str, float, float]], cfg: dict, low
         f"Style: Num,{f},150,&H0000F0FF,&H0000F0FF,&H00000000,&H90000000,0,0,0,0,100,100,0,0,1,10,5,2,60,60,30,1",
         f"Style: Name,{f},76,&H00FFFFFF,&H00FFFFFF,&H000000E6,&H000000E6,0,0,0,0,100,100,3,0,3,16,0,1,50,50,"
         f"{low + 20},1",
+        f"Style: What,{f},62,&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,0,0,0,0,100,100,0,0,1,7,3,2,70,70,215,1",
         f"Style: End,{f},64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,0,0,0,0,100,100,0,0,1,7,3,2,60,60,70,1",
         "[Events]", "Format: Layer,Start,End,Style,Effect,Text"]
     for style, text, a, b in events:
@@ -342,7 +371,8 @@ def bleeps_parts(parts: list[tuple[float, float, list]], cfg: dict) -> list[tupl
     return out
 
 
-def compilation(beats: list[tuple[Path, float, float]], title: str, out: Path, cfg: dict) -> Path:
+def compilation(beats: list[tuple[Path, float, float]], title: str, out: Path, cfg: dict,
+                whats: list[str] | None = None) -> Path:
     """Подборка «ТОП-5» / «… core:»: короткие моменты подряд, мем-заголовок сверху всё время, номера внизу
     (5 → 1, самый сильный последним), вспышка + whoosh на стыках, «бум» на последнем."""
     sp = float(cfg["edit"]["speed"])
@@ -352,6 +382,8 @@ def compilation(beats: list[tuple[Path, float, float]], title: str, out: Path, c
     events = [("Hook", title, 0.0, total)]
     for i, st in enumerate(starts):
         events.append(("Num", f"#{len(beats) - i}", st, st + lens[i]))
+        if whats and whats[i]:  # что происходит — чтобы суть была понятна и без стрима
+            events.append(("What", whats[i], st, st + lens[i]))
     return _compose(beats, out, cfg, events, starts[1:], starts[-1] + min(0.8, lens[-1] / 3))
 
 

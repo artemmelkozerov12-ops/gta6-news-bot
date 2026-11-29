@@ -65,13 +65,13 @@ def judge(vod: dict, c: dict, brain: Brain, cfg: dict) -> tuple[dict | None, lis
 
 
 def split_series(d: dict, win_dur: float) -> tuple[dict, dict] | None:
-    """Длинная история (30–55 с) → часть 1 (завязка до клиффхэнгера) и часть 2 (хук = конец части 1, потом
+    """Длинная история (45–80 с) → часть 1 (завязка до клиффхэнгера) и часть 2 (хук = конец части 1, потом
     развязка). None — не серия."""
     st = sorted((float(x["start"]), float(x["end"])) for x in d.get("story", []))
     if not d.get("series") or not st:
         return None
     s0, e0, sp = max(0.0, st[0][0]), min(win_dur, st[-1][1]), float(d.get("split_at") or 0)
-    if not (28 <= e0 - s0 <= 56 and s0 + 13 <= sp <= e0 - 13):
+    if not (40 <= e0 - s0 <= 82 and s0 + 18 <= sp <= e0 - 18):
         return None
     d1 = dict(d, story=[{"start": s0, "end": sp}], punch_at=None, zoom_at=None)
     d2 = dict(d, story=[{"start": sp, "end": e0}], setup_at=None, hook={"start": max(s0, sp - 2.4), "end": sp},
@@ -210,6 +210,8 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
                     telegram.message(f"⚠️ не смог отправить альбом «{html.escape(d['caption'][:60])}»: "
                                      f"{html.escape(telegram.last_error)}")
                     break
+                if send:
+                    telegram.posted_buttons(f"{d['caption']} {r.get('label', '')}".strip())
                 made += 1
                 st["sent"] += 1
                 state.daily[today(cfg)] = state.daily.get(today(cfg), 0) + 1
@@ -256,15 +258,17 @@ def comp(http: Http, state: State, cfg: dict, send: bool, force: bool = False) -
             telegram.message(f"⚠️ подборка не собралась ({type(e).__name__}): {html.escape(str(e)[:300])}")
         c["since"] = 0  # не долбить ту же подборку каждый раз
         return 0
-    caps = compile.captions(title, sel, vods, res["beeps"])
+    caps = compile.captions(title, sel, vods, res["beeps"], cfg)
     fl = res["files"]
     ok = telegram.album([(fl["tiktok"], caps[0]), (fl["instagram"], caps[1]), (fl["youtube"], caps[2])]) \
         if send else True
     if not ok:
         telegram.message(f"⚠️ не смог отправить подборку: {html.escape(telegram.last_error)}")
         return 0
+    if send:
+        telegram.posted_buttons(title)
     for b in sel:
-        state.remember(b["vod"], b["wa"] + b["s"], b["wa"] + b["e"], "", title, "beat")
+        state.remember(b["vod"], b["wa"] + b.get("cs", b["s"]), b["wa"] + b.get("ce", b["e"]), "", title, "beat")
     c.update(n=c["n"] + 1, since=0, last_kind=kind)
     state.daily[day] = state.daily.get(day, 0) + 1
     log(f"   ✅ {'отправлено' if send else 'готово (в Telegram не шлю)'}: подборка «{title}»")
@@ -327,6 +331,8 @@ def run() -> int:
         if st.get("done") and not st.get("sent") and not st.get("retry1"):
             st.update(next=0, done=False, retry1=True)
 
+    if send:
+        telegram.listen_buttons()  # кнопки «куда выложено» под роликами
     listen = float(os.getenv("LISTEN_MINUTES") or 330)
     deadline = time.monotonic() + listen * 60
     while time.monotonic() < deadline - 30 * 60:

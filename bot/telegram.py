@@ -1,10 +1,13 @@
-"""Отправка в Telegram (без кнопок): альбом из 3 видео — TikTok, Instagram Reels, YouTube Shorts (запикано),
-у каждого своя подпись. Текст описания — в <code>, чтобы копировался тапом."""
+"""Отправка в Telegram: альбом из 3 видео — TikTok, Instagram Reels, YouTube Shorts (запикано), у каждого своя
+подпись (описание — в <code>, копируется тапом). Под альбомом — сообщение с кнопками «куда выложено»: нажал —
+кнопка становится ✅. Отметки живут прямо в кнопках сообщения, в state.json их хранить не нужно."""
 from __future__ import annotations
 
 import html
 import json
 import os
+import threading
+import time
 from pathlib import Path
 
 import httpx
@@ -50,6 +53,8 @@ def video(p: Path, cap: str) -> bool:
         last_error = f"HTTP {r.status_code} {r.text[:200]}"
         log(f"Telegram sendVideo: {last_error}")
         return False
+    global last_id
+    last_id = r.json().get("result", {}).get("message_id", 0)
     return True
 
 
@@ -82,10 +87,92 @@ def album(items: list[tuple[Path, str]]) -> bool:
         last_error = f"HTTP {r.status_code} {r.text[:200]}"
         log(f"Telegram sendMediaGroup: {last_error}")
         return False
+    global last_id
+    res = r.json().get("result") or [{}]
+    last_id = res[-1].get("message_id", 0)
     return True
 
 
 last_error = ""
+last_id = 0  # id последнего отправленного видео — под ним кнопки «выложено»
+
+# ---------- кнопки «куда выложено» ----------
+PLACES = (("t", "TikTok"), ("i", "Instagram"), ("y", "YouTube"))
+OFF, ON = "⬜", "✅"
+
+
+def _kb(done: set[str]) -> dict:
+    row = [{"text": f"{ON if k in done else OFF} {name}", "callback_data": f"posted:{k}"} for k, name in PLACES]
+    return {"inline_keyboard": [row]}
+
+
+def _status(title: str, done: set[str]) -> str:
+    if len(done) == len(PLACES):
+        return f"✅ <b>Выложено везде</b> · {title}"
+    return f"📌 <b>Куда выложено?</b> · {title}\nНажми, когда выложишь — отмечу ✅"
+
+
+def posted_buttons(title: str) -> None:
+    """Под только что отправленным альбомом — сообщение с кнопками TikTok / Instagram / YouTube."""
+    data = {"chat_id": _chat(), "text": _status(html.escape(title[:70]), set()), "parse_mode": "HTML",
+            "reply_markup": json.dumps(_kb(set()))}
+    if last_id:
+        data["reply_parameters"] = json.dumps({"message_id": last_id, "allow_sending_without_reply": True})
+    try:
+        r = httpx.post(_api("sendMessage"), data=data, timeout=60)
+        if r.status_code != 200:
+            log(f"Telegram кнопки: HTTP {r.status_code} {r.text[:200]}")
+    except Exception as e:
+        log(f"Telegram кнопки: {type(e).__name__}: {e}")
+
+
+def _on_press(q: dict) -> None:
+    """Нажатие кнопки: переключить ✅/⬜ (повторное нажатие снимает отметку) и обновить сообщение."""
+    msg, key = q.get("message") or {}, str(q.get("data", "")).split(":")[-1]
+    ok_user = str((q.get("from") or {}).get("id")) == _chat()
+    done = set()
+    for b in ((msg.get("reply_markup") or {}).get("inline_keyboard") or [[]])[0]:
+        if b.get("text", "").startswith(ON):
+            done.add(b.get("callback_data", "").split(":")[-1])
+    note = "Это не твой бот 🙂"
+    if ok_user and msg:
+        done ^= {key}
+        title = msg.get("text", "").split("·", 1)[-1].split("\n")[0].strip()
+        httpx.post(_api("editMessageText"), data={
+            "chat_id": msg["chat"]["id"], "message_id": msg["message_id"], "parse_mode": "HTML",
+            "text": _status(html.escape(title), done), "reply_markup": json.dumps(_kb(done))}, timeout=30)
+        name = dict(PLACES).get(key, "")
+        note = f"{name}: выложено ✅" if key in done else f"{name}: отметку снял"
+    httpx.post(_api("answerCallbackQuery"), data={"callback_query_id": q["id"], "text": note}, timeout=30)
+
+
+def _poll() -> None:
+    offset, warned = 0, False
+    while True:
+        try:
+            r = httpx.post(_api("getUpdates"), data={"offset": offset, "timeout": 50,
+                                                     "allowed_updates": json.dumps(["callback_query"])}, timeout=70)
+            if r.status_code == 409:  # стоит вебхук или токен слушает кто-то ещё
+                if not warned:
+                    log("Telegram: кнопки не слушаю — токен уже слушает другой процесс или вебхук (409)")
+                    warned = True
+                time.sleep(120)
+                continue
+            for u in r.json().get("result", []):
+                offset = u["update_id"] + 1
+                if u.get("callback_query"):
+                    try:
+                        _on_press(u["callback_query"])
+                    except Exception as e:
+                        log(f"Telegram кнопка: {type(e).__name__}: {e}")
+        except Exception as e:
+            log(f"Telegram getUpdates: {type(e).__name__}: {e}")
+            time.sleep(15)
+
+
+def listen_buttons() -> None:
+    """Слушать нажатия кнопок в фоне, пока бот работает (между запусками Telegram копит нажатия до 24 ч)."""
+    threading.Thread(target=_poll, daemon=True, name="buttons").start()
 
 
 def hms(t: float) -> str:

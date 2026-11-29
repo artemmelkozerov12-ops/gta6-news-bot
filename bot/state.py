@@ -67,7 +67,7 @@ class State:
         n = 0
         for x in beats:
             s, e = float(x.get("start", 0)), float(x.get("end", 0))
-            if not (1.5 <= e - s <= 6.5 and 0 <= s and e <= wb - wa + 0.5):
+            if not (1.5 <= e - s <= 12.5 and 0 <= s and e <= wb - wa + 0.5):
                 continue
             a, b = wa + s, wa + e
             if any(y["vod"] == vod and min(b, y["wa"] + y["e"]) - max(a, y["wa"] + y["s"]) > 0 for y in self.beats):

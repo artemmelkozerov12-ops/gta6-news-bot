@@ -8,6 +8,7 @@ import html
 from pathlib import Path
 
 from . import edit, kick, transcribe
+from .brain import fix_spelling
 from .state import State
 from .util import ROOT, log
 
@@ -46,7 +47,7 @@ def pick(state: State, vods: dict, cfg: dict, kind: str) -> tuple[str, list[dict
                 people.setdefault(_who(b), []).append(b)
         for who, pool in sorted(people.items(), key=lambda kv: -sum(x["power"] for x in kv[1][:5])):
             if len({day(b) for b in pool}) >= 2:
-                sel = take(pool, 3, int(f["core_min"]), 6)
+                sel = take(pool, 3, int(f["core_min"]), 5)
                 if sel:
                     return f"{who} CORE:", sel[::-1]
         return None
@@ -63,13 +64,23 @@ def build(title: str, sel: list[dict], vods: dict, cfg: dict) -> dict:
     parts, srcs, words = [], [], []
     for b in sel:
         src = WORK / f"{b['vod']}_{int(b['wa'])}.mp4"
-        kick.cut(vods[b["vod"]], b["wa"], b["wb"], src)
-        s, e = max(0.0, b["s"] - 0.15), min(edit.duration(src), b["e"] + 0.25)
+        if not src.exists():
+            kick.cut(vods[b["vod"]], b["wa"], b["wb"], src)
+        dur = edit.duration(src)
+        # суть: момент начинается с фразы-повода и кончается, когда фразу договорили (2–3 с «огрызки» были непонятны)
+        lo, hi = max(0.0, b["s"] - 6), min(dur, b["e"] + 4)
+        ws = transcribe.words(src, cfg, "exact", a=lo, b=hi)
+        s = edit.phrase_start(max(0.0, b["s"] - 0.15), ws)
+        if b["e"] - s < 5:  # слишком коротко — берём повод раньше
+            s = max(lo, edit.phrase_start(max(0.0, b["e"] - 6.5), ws))
+        e = min(dur, edit.phrase_end(b["e"] + 0.25, ws, fwd=3.0), s + 12)
+        b["cs"], b["ce"] = round(s, 2), round(e, 2)
         parts.append((src, s, e))
         srcs.append(src)
-        words.append((s, e, transcribe.words(src, cfg, "exact", a=s, b=e)))
+        words.append((s, e, [w for w in ws if s <= w[1] < e]))
     base = f"comp_{sel[-1]['vod']}_{int(sel[-1]['wa'] + sel[-1]['s'])}"
-    main = edit.compilation(parts, title, WORK / f"{base}_main.mp4", cfg)
+    whats = [fix_spelling(b["what"].upper(), cfg) for b in sel]
+    main = edit.compilation(parts, title, WORK / f"{base}_main.mp4", cfg, whats)
     beeps = edit.bleeps_parts(words, cfg)
     bn = cfg["banners"]
     files = {
@@ -84,7 +95,7 @@ def build(title: str, sel: list[dict], vods: dict, cfg: dict) -> dict:
     return {"files": files, "beeps": beeps}
 
 
-def captions(title: str, sel: list[dict], vods: dict, beeps: list) -> list[str]:
+def captions(title: str, sel: list[dict], vods: dict, beeps: list, cfg: dict) -> list[str]:
     e = html.escape
     tags = []
     for b in sel[::-1]:
@@ -92,7 +103,7 @@ def captions(title: str, sel: list[dict], vods: dict, beeps: list) -> list[str]:
         if len(t) > 2 and t not in tags and t not in ("#калатай",):
             tags.append(t)
     desc = f"Kick: kalatay3 {title.lower().rstrip(':')} #калатай #kalatay {' '.join(tags[:3])}".strip()
-    lst = "\n".join(f"#{len(sel) - i} {e(b['who'])} — {e(b['what'])} ({vods[b['vod']]['start']:%d.%m}, "
+    lst = "\n".join(f"#{len(sel) - i} {e(b['who'])} — {e(fix_spelling(b['what'], cfg))} ({vods[b['vod']]['start']:%d.%m}, "
                     f"сила {b['power']})" for i, b in enumerate(sel))
     tiktok = f"🎵 <b>TikTok</b> · подборка\n<code>{e(desc)}</code>\n\n🎞 <b>{e(title)}</b>\n{lst}"
     insta = f"📸 <b>Instagram Reels</b>\n<code>{e(desc)}</code>"

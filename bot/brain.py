@@ -60,6 +60,16 @@ def fix_letters(text: str) -> str:
     return re.sub(r"\S+", lambda m: word(m.group(0)), text)
 
 
+def fix_spelling(text: str, cfg: dict) -> str:
+    """Словарь config.yaml → spelling: «ТОРЕВО» → «ТО РЕВО» (энергетик Revo). Регистр сохраняем."""
+    for bad, good in (cfg.get("spelling") or {}).items():
+        def sub(m: re.Match) -> str:
+            w = m.group(0)
+            return good.upper() if w.isupper() else good.capitalize() if w[:1].isupper() else good.lower()
+        text = re.sub(rf"(?<![\w]){re.escape(str(bad))}(?![\w])", sub, text, flags=re.I)
+    return text
+
+
 class Brain:
     def __init__(self, cfg: dict):
         from google import genai
@@ -111,11 +121,12 @@ class Brain:
         d = self._ask(video, c["judge_prompt"], c["judge_user"].format(dur=f"{dur:.0f}", transcript=transcript or "(речи нет)"),
                       SCHEMA)
         if d:
+            fx = lambda t: fix_spelling(fix_letters(str(t)), c)
             for k in ("caption", "tiktok_desc", "youtube_title"):
-                d[k] = fix_letters(str(d.get(k, "")))
-            d["hooks_alt"] = [fix_letters(str(h)) for h in d.get("hooks_alt", [])]
+                d[k] = fx(d.get(k, ""))
+            d["hooks_alt"] = [fx(h) for h in d.get("hooks_alt", [])]
             for x in d.get("beats") or []:
-                x["who"], x["what"] = fix_letters(str(x.get("who", ""))), fix_letters(str(x.get("what", "")))
+                x["who"], x["what"] = fx(x.get("who", "")), fx(x.get("what", ""))
             for x in d.get("names") or []:
                 x["name"] = fix_letters(str(x.get("name", "")))
         return d
