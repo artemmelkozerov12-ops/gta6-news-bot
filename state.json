@@ -390,9 +390,9 @@
   },
   "140022404": {
    "title": "Розсміши Евеліна",
-   "next": 9,
+   "next": 10,
    "sent": 4,
-   "done": false,
+   "done": true,
    "cands": [
     {
      "a": 0.0,
