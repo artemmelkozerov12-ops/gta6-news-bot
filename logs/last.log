@@ -1,19 +1,27 @@
-[02:19:32] 🎬 «Синок мене кинув.(Евеліни як обично) короче науй псам» (23.11, 5.1 ч) — уже сделано 0
-[02:19:32] 🔎 [8/10] 0:20:20–0:22:50 (чат: 8 сообщ., смех 2)
-[02:19:34] Whisper: загружаю модель base
+[02:23:24] 🎬 «Синок мене кинув.(Евеліни як обично) короче науй псам» (23.11, 5.1 ч) — уже сделано 0
+[02:23:24] 🔎 [8/10] 0:20:20–0:22:50 (чат: 8 сообщ., смех 2)
+[02:23:29] Whisper: загружаю модель base
 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
-[0;93m2026-11-29 02:19:36.702072828 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
-[02:20:08]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[02:20:13]    Gemini gemini-3.8-flash (ключ 2): HTTP 503 — отдыхает 20 мин
-[02:20:14]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
-[02:20:28]    (Whisper 10 с, Gemini 45 с)
-[02:20:28]    → 7/10 [gemini-3.5-flash] «ПОВ: СКАМЕР ПРИДУМАВ НАЙКРАЩУ ВІДМАЗКУ» — Завязка: Колотай розповідає, як скамер після першого переказу попросив ще 6к, бо картку заблокували. Развязка:
-[02:21:32]    👀 проверка зрителем: 7/10, понятно=True, завязка=True, развязка=True, концовка=True — нет
-[02:21:32] Whisper: загружаю модель medium
-[02:22:11]    1123_1220_tiktok.mp4: видео 24.2 с + баннер 4.4 с с 14.3 по 18.7 с → итог 28.6 с
-[02:22:28]    1123_1220_instagram.mp4: видео 24.2 с + баннер 4.4 с с 14.3 по 18.7 с → итог 28.6 с
-[02:22:45]    1123_1220_youtube.mp4: видео 24.2 с + баннер 4.4 с с 14.3 по 18.7 с → итог 28.6 с
-[02:22:45] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
+[0;93m2026-11-29 02:23:30.861124579 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+[02:24:24]    Gemini gemini-3.8-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[02:24:24]    Gemini gemini-3.8-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[02:24:25]    Gemini gemini-3.5-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[02:24:25]    Gemini gemini-3.5-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[02:24:25]    Gemini gemini-4-hydrogen (ключ 1): HTTP 429 — отдыхает 180 мин
+[02:24:25]    Gemini gemini-4-hydrogen (ключ 2): HTTP 429 — отдыхает 180 мин
+[02:24:25]    Gemini gemini-3.7-flash (ключ 1): HTTP 429 — отдыхает 180 мин
+[02:24:26]    Gemini gemini-3.7-flash (ключ 2): HTTP 429 — отдыхает 180 мин
+[02:24:26]    Gemini gemini-flash-lite-latest (ключ 1): HTTP 404 — отдыхает 360 мин
+[02:24:26]    Gemini gemini-flash-lite-latest (ключ 2): HTTP 404 — отдыхает 360 мин
+[02:24:29]    (Whisper 17 с, Gemini 43 с)
+[02:24:29]    → 8/10 [gemini-3.5-flash-lite] «ПОВ: СКАМЕР ПРОСИТ ЕЩЕ ДЕНЕГ НА БИЛЕТ» — Колотай рассказывает смешную и понятную историю про то, как скамер развел его на деньги под видом 'брата', и в
+[02:24:29]    🧺 в копилку подборок: +1 (всего 21)
+[02:26:13]    👀 проверка зрителем: 6/10, понятно=True, завязка=True, развязка=True, концовка=True — слишком затянутое повествование истории
+[02:26:13] Whisper: загружаю модель medium
+[02:27:18]    1123_1220_tiktok.mp4: видео 25.0 с + баннер 4.4 с с 14.7 по 19.1 с → итог 29.4 с
+[02:27:49]    1123_1220_instagram.mp4: видео 25.0 с + баннер 4.4 с с 14.7 по 19.1 с → итог 29.4 с
+[02:28:20]    1123_1220_youtube.mp4: видео 25.0 с + баннер 4.4 с с 14.7 по 19.1 с → итог 29.4 с
+[02:28:20] ⚠️ ошибка цикла: InvalidURL: Invalid non-printable ASCII character in URL, '\n' at position 74.
 Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 340, in run
     made, tired = process(vod, http, brain, state, cfg, 1, send)
@@ -21,9 +29,12 @@ Traceback (most recent call last):
   File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/main.py", line 206, in process
     ok = telegram.album([(f["tiktok"], caps[0]), (f["instagram"], caps[1]), (f["youtube"], caps[2])]) \
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 67, in album
-    r = httpx.post(_api("sendMediaGroup"), data={"chat_id": _chat(), "media": json.dumps(media)}, files=files,
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 59, in album
+    return all([video(p, cap) for p, cap in items])
+                ^^^^^^^^^^^^^
+  File "/home/runner/work/gta6-news-bot/gta6-news-bot/bot/telegram.py", line 37, in video
+    r = httpx.post(_api("sendVideo"), data={"chat_id": _chat(), "caption": cap[:1024], "parse_mode": "HTML",
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/httpx/_api.py", line 304, in post
     return request(
            ^^^^^^^^
