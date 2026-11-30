@@ -98,27 +98,25 @@ def album(items: list[tuple[Path, str]]) -> list[int]:
 last_error = ""
 last_id = 0  # id последнего отправленного видео — под ним кнопки «выложено»
 
-# ---------- кнопки «куда выложено» ----------
-PLACES = (("t", "TikTok"), ("i", "Instagram"), ("y", "YouTube"))
+# ---------- кнопки «Выложено» и «Исправить» ----------
 OFF, ON = "⬜", "✅"
 
 
-def _kb(done: set[str]) -> dict:
-    row = [{"text": f"{ON if k in done else OFF} {name}", "callback_data": f"posted:{k}"} for k, name in PLACES]
-    return {"inline_keyboard": [row]}
+def _kb(done: bool) -> dict:
+    return {"inline_keyboard": [[{"text": f"{ON if done else OFF} Выложено", "callback_data": "posted"},
+                                 {"text": "✏️ Исправить", "callback_data": "fix"}]]}
 
 
-def _status(title: str, done: set[str]) -> str:
-    if len(done) == len(PLACES):
-        return f"✅ <b>Выложено везде</b> · {title}"
-    return (f"📌 <b>Куда выложено?</b> · {title}\n"
-            f"Нажми, когда выложишь — отмечу ✅. Поправить ролик — ответь на это сообщение текстом.")
+def _status(title: str, done: bool) -> str:
+    if done:
+        return f"✅ <b>Выложено</b> · {title}"
+    return f"📌 {title}\nВыложил — нажми «Выложено». Что-то не так — «✏️ Исправить»."
 
 
 def posted_buttons(title: str) -> int:
     """Под только что отправленным альбомом — сообщение с кнопками TikTok / Instagram / YouTube. → его id."""
-    data = {"chat_id": _chat(), "text": _status(html.escape(title[:70]), set()), "parse_mode": "HTML",
-            "reply_markup": json.dumps(_kb(set()))}
+    data = {"chat_id": _chat(), "text": _status(html.escape(title[:70]), False), "parse_mode": "HTML",
+            "reply_markup": json.dumps(_kb(False))}
     if last_id:
         data["reply_parameters"] = json.dumps({"message_id": last_id, "allow_sending_without_reply": True})
     try:
@@ -142,23 +140,38 @@ def reply(text: str, to: int = 0) -> None:
         log(f"Telegram reply: {type(e).__name__}: {e}")
 
 
+def _title_of(msg: dict) -> str:
+    t = msg.get("text", "").split("\n")[0]
+    for pre in ("✅ Выложено · ", "📌 ", "📌 Куда выложено? · ", "✅ Выложено везде · "):
+        if t.startswith(pre):
+            t = t[len(pre):]
+    return t.strip()
+
+
 def _on_press(q: dict) -> None:
-    """Нажатие кнопки: переключить ✅/⬜ (повторное нажатие снимает отметку) и обновить сообщение."""
-    msg, key = q.get("message") or {}, str(q.get("data", "")).split(":")[-1]
-    ok_user = str((q.get("from") or {}).get("id")) == _chat()
-    done = set()
-    for b in ((msg.get("reply_markup") or {}).get("inline_keyboard") or [[]])[0]:
-        if b.get("text", "").startswith(ON):
-            done.add(b.get("callback_data", "").split(":")[-1])
+    """«Выложено» — переключить ⬜/✅ (повторное нажатие снимает). «Исправить» — спросить, что поправить
+    (ответ пользователя на этот вопрос главный поток сделает правкой этого ролика)."""
+    msg, key = q.get("message") or {}, str(q.get("data", ""))
     note = "Это не твой бот 🙂"
-    if ok_user and msg:
-        done ^= {key}
-        title = msg.get("text", "").split("·", 1)[-1].split("\n")[0].strip()
-        httpx.post(_api("editMessageText"), data={
-            "chat_id": msg["chat"]["id"], "message_id": msg["message_id"], "parse_mode": "HTML",
-            "text": _status(html.escape(title), done), "reply_markup": json.dumps(_kb(done))}, timeout=30)
-        name = dict(PLACES).get(key, "")
-        note = f"{name}: выложено ✅" if key in done else f"{name}: отметку снял"
+    if str((q.get("from") or {}).get("id")) == _chat() and msg:
+        if key == "fix":
+            r = httpx.post(_api("sendMessage"), data={
+                "chat_id": _chat(), "parse_mode": "HTML",
+                "text": "✏️ Напиши <b>ответом на это сообщение</b>, что исправить в ролике. Например: «фокус на "
+                        "монитор», «начни раньше», «поменяй хук на …», «запикай ещё …».",
+                "reply_parameters": json.dumps({"message_id": msg["message_id"], "allow_sending_without_reply": True}),
+                "reply_markup": json.dumps({"force_reply": True, "input_field_placeholder": "Что исправить?"})},
+                timeout=30)
+            if r.status_code == 200:  # вопрос → тот же ролик, что и сообщение с кнопками
+                inbox.put({"link": r.json()["result"]["message_id"], "to": msg["message_id"]})
+            note = "Напиши, что исправить"
+        else:
+            done = not any(b.get("text", "").startswith(ON)
+                           for row in (msg.get("reply_markup") or {}).get("inline_keyboard") or [] for b in row)
+            httpx.post(_api("editMessageText"), data={
+                "chat_id": msg["chat"]["id"], "message_id": msg["message_id"], "parse_mode": "HTML",
+                "text": _status(html.escape(_title_of(msg)), done), "reply_markup": json.dumps(_kb(done))}, timeout=30)
+            note = "Выложено ✅" if done else "Отметку снял"
     httpx.post(_api("answerCallbackQuery"), data={"callback_query_id": q["id"], "text": note}, timeout=30)
 
 
@@ -169,8 +182,10 @@ inbox: "queue.Queue[dict]" = queue.Queue()
 def _on_message(m: dict) -> None:
     if str((m.get("from") or {}).get("id")) != _chat() or not m.get("text"):
         return
-    inbox.put({"text": m["text"].strip(), "id": m["message_id"],
-               "reply_to": (m.get("reply_to_message") or {}).get("message_id", 0)})
+    to = (m.get("reply_to_message") or {}).get("message_id", 0)
+    if to:  # сразу отвечаем, что услышали: сама правка — когда главный поток освободится
+        reply("✏️ Принял, переделываю — пришлю новую версию минут через 5–15.", m["message_id"])
+    inbox.put({"text": m["text"].strip(), "id": m["message_id"], "reply_to": to})
 
 
 def _poll() -> None:

@@ -13,6 +13,10 @@ on:
         description: "Сколько нарезок (пусто — из config.yaml)"
         type: string
         default: ""
+      now:
+        description: "Прислать сейчас N готовых роликов из утренней очереди (пусто — ждать 7:00)"
+        type: string
+        default: ""
 
 permissions:
   contents: write             # закоммитить state.json (память: что уже разобрано и отправлено)
@@ -56,6 +60,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           GH_TOKEN: ${{ github.token }}   # утренняя очередь роликов лежит в релизе «queue» этого репозитория
+          NOW_CLIPS: ${{ inputs.now }}
           PYTHONFAULTHANDLER: "1"     # при падении внутри библиотек (Whisper, OpenCV) — где именно
         run: |
           set -o pipefail

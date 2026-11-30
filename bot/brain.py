@@ -35,19 +35,23 @@ SCHEMA = {
             "start": {"type": "number"}, "end": {"type": "number"}, "who": {"type": "string"},
             "what": {"type": "string"}, "power": {"type": "integer"}},
             "required": ["start", "end", "who", "what", "power"]}},
+        "framing": {"type": "object", "properties": {
+            "mode": {"type": "string", "enum": ["faces", "point", "wide"]}, "x": {"type": "number"}},
+            "required": ["mode", "x"]},
         "curses": {"type": "array", "items": {"type": "object", "properties": {
             "start": {"type": "number"}, "end": {"type": "number"}, "word": {"type": "string"}},
             "required": ["start", "end", "word"]}},
     },
     "required": ["ok", "score", "why", "story", "hook", "zoom_at", "setup_at", "punch_at", "caption", "hooks_alt",
-                 "tiktok_desc", "youtube_title", "series", "split_at", "names", "beats", "curses"],
+                 "tiktok_desc", "youtube_title", "series", "split_at", "names", "beats", "curses", "framing"],
 }
 
 REVIEW = {
     "type": "object",
     "properties": {"clear": {"type": "boolean"}, "has_setup": {"type": "boolean"}, "has_punch": {"type": "boolean"},
-                   "ends_well": {"type": "boolean"}, "score": {"type": "integer"}, "problem": {"type": "string"}},
-    "required": ["clear", "has_setup", "has_punch", "ends_well", "score", "problem"],
+                   "ends_well": {"type": "boolean"}, "framing_ok": {"type": "boolean"},
+                   "score": {"type": "integer"}, "problem": {"type": "string"}},
+    "required": ["clear", "has_setup", "has_punch", "ends_well", "framing_ok", "score", "problem"],
 }
 
 

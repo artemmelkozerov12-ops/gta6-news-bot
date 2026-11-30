@@ -255,14 +255,30 @@ def timeline_map(p: dict, sp: float):
 
 
 # ---------- 2. основной монтаж ----------
-def _geom(cfg: dict) -> tuple[int, int]:
-    fh = round(SRC_H * W / int(cfg["edit"]["crop_w"]) / 2) * 2  # высота картинки после кропа (810 → 1440)
+def frame_crop(frame: dict | None, cfg: dict) -> tuple[int, float | None]:
+    """Что показывать (решает Gemini, может поправить пользователь): faces — следить за лицами (кроп crop_w);
+    point — неподвижно на месте действия x (0 — левый край кадра, 1 — правый: монитор, руки, телефон);
+    wide — шире (wide_w), чтобы было видно всё действие. → (ширина кропа, x кропа или None = следить за лицами)."""
+    e = cfg["edit"]
+    mode = (frame or {}).get("mode", "faces")
+    cw = int(e.get("wide_w", 1440)) if mode == "wide" else int(e["crop_w"])
+    if mode in ("wide", "point"):
+        try:
+            fx = min(1.0, max(0.0, float((frame or {}).get("x", 0.5))))
+        except (TypeError, ValueError):
+            fx = 0.5
+        return cw, min(max(0.0, fx * SRC_W - cw / 2), SRC_W - cw)
+    return cw, None
+
+
+def _geom(cfg: dict, cw: int | None = None) -> tuple[int, int]:
+    fh = round(SRC_H * W / int(cw or cfg["edit"]["crop_w"]) / 2) * 2  # высота картинки после кропа (810 → 1440)
     top = max(0, (H - fh) // 2 + 40)                            # чуть ниже центра: сверху место под мем-подпись
     return fh, top
 
 
 def render(src: Path, p: dict, caption: str, out: Path, cfg: dict, end_text: str = "",
-           names: bool = False) -> Path:
+           names: bool = False, frame: dict | None = None) -> Path:
     """История: хук (с мем-подписью) → вспышка + whoosh → история; на панчлайне зум + «бум» + тряска.
     end_text — надпись в последние 2 с («ПРОДОЛЖЕНИЕ — ЧАСТЬ 2»); names — плашки с именами (проба)."""
     sp = float(cfg["edit"]["speed"])
@@ -270,9 +286,10 @@ def render(src: Path, p: dict, caption: str, out: Path, cfg: dict, end_text: str
     hd = (segs[0][1] - segs[0][0]) / sp
     total = sum(t - s for s, t in segs) / sp
     tm = timeline_map(p, sp)
+    # зум + «бум» — только туда, где Gemini видит панчлайн; не знает — без зума (наугад зумило не туда)
     z0 = tm(p["zoom_src"]) if p.get("zoom_src") else None
-    if z0 is None or z0 < hd + 0.3:
-        z0 = min(total - 2.0, hd + (total - hd) * 0.7)
+    if z0 is not None and not (hd + 0.3 <= z0 <= total - 0.8):
+        z0 = None
     events = [("Hook", caption, 0.0, hd)]
     if names:
         seen = set()
@@ -288,22 +305,23 @@ def render(src: Path, p: dict, caption: str, out: Path, cfg: dict, end_text: str
                 events.append(("Name", name, t, min(total, t + 1.8)))
     if end_text:
         events.append(("End", end_text, max(hd, total - 2.0), total))
-    return _compose([(src, s, t) for s, t in segs], out, cfg, events, [hd], z0)
+    return _compose([(src, s, t) for s, t in segs], out, cfg, events, [hd], z0, frame)
 
 
 def _compose(segs: list[tuple[Path, float, float]], out: Path, cfg: dict, events: list, cuts: list[float],
-             z0: float | None) -> Path:
+             z0: float | None, frame: dict | None = None) -> Path:
     """Общий монтаж из кусков (файл, с, по): кроп по лицам на размытом фоне, вспышка + whoosh на стыках cuts,
     на z0 — пуш-зум, тряска и «бум», надписи events, цвет, громкость."""
     e = cfg["edit"]
-    sp, cw = float(e["speed"]), int(e["crop_w"])
-    fh, top = _geom(cfg)
+    sp = float(e["speed"])
+    cw, fixed_x = frame_crop(frame, cfg)
+    fh, top = _geom(cfg, cw)
     ins, fc = [], []
     for src, s, t in segs:
         ins += ["-ss", f"{s:.3f}", "-t", f"{t - s:.3f}", "-i", str(src)]
     for i, (src, s, t) in enumerate(segs):
         d = (t - s) / sp
-        x = _x_expr(track_x(src, s, t, cw), sp)
+        x = f"{fixed_x:.0f}" if fixed_x is not None else _x_expr(track_x(src, s, t, cw), sp)
         fc.append(f"[{i}:v]setpts=(PTS-STARTPTS)/{sp},fps=30,crop={cw}:{SRC_H}:x='{x}':y=0,split=2[a{i}][b{i}]")
         fc.append(f"[a{i}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=28:6,"
                   f"eq=brightness=-0.18[bg{i}]")
@@ -380,7 +398,7 @@ def bleeps_parts(parts: list[tuple[float, float, list]], cfg: dict) -> list[tupl
             clean = re.sub(r"[^\w*]", "", w.lower())
             if clean and (rx.match(clean) or (anywhere and anywhere.search(clean)) or "*" in clean)                     and a - 0.05 <= ws and we <= b + 0.05:
                 s = off + (ws - a) / sp - pad
-                out.append((max(0.0, s), s + max((we - ws) / sp, 0.3) + 2 * pad, w))
+                out.append((max(0.0, s), s + max((we - ws) / sp, 0.45) + 2 * pad, w))
         off += (b - a) / sp
     return out
 

@@ -120,7 +120,7 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
         return None
     base = f"{vod['start']:%m%d}_{int(c['a'])}{'_p' + tag if tag else ''}"
     main = edit.render(src, p, caption, WORK / f"{base}_main.mp4", cfg, end_text=end_text,
-                       names=bool(cfg["formats"].get("names")))
+                       names=bool(cfg["formats"].get("names")), frame=d.get("framing"))
     rv = None
     if check != "none":  # проверка: понятно ли без контекста, есть ли завязка и развязка
         prx = edit.proxy(main, WORK / f"{base}_main_360.mp4")
@@ -131,9 +131,9 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
             ok = rv["clear"] and rv["has_setup"] and rv["score"] >= s["min_review"] - 1
         else:
             ok = rv["clear"] and rv["has_setup"] and rv["has_punch"] and rv["ends_well"] and \
-                rv["score"] >= s["min_review"]
+                rv.get("framing_ok", True) and rv["score"] >= s["min_review"]
         log(f"   👀 проверка зрителем: {rv['score']}/10, понятно={rv['clear']}, завязка={rv['has_setup']}, "
-            f"развязка={rv['has_punch']}, концовка={rv['ends_well']} — {rv['problem'][:90]}")
+            f"развязка={rv['has_punch']}, концовка={rv['ends_well']}, кадр={rv.get('framing_ok')} — {rv['problem'][:90]}")
         if not ok:
             main.unlink(missing_ok=True)
             return None
@@ -191,7 +191,8 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
             state.save()
             return made, True
         st["next"] += 1
-        log(f"   → {d['score']}/10 [{d['model']}] «{d['caption']}» — {d['why'][:110]}")
+        log(f"   → {d['score']}/10 [{d['model']}] «{d['caption']}» кадр={(d.get('framing') or {}).get('mode')} "
+            f"— {d['why'][:110]}")
         nb = state.add_beats(vod["id"], c["a"], c["b"], d.get("beats") or [])
         if nb:
             log(f"   🧺 в копилку подборок: +{nb} (всего {len(state.beats)})")
@@ -306,7 +307,12 @@ def tick() -> None:
         if deliver.due(state, cfg):
             deliver.deliver(state, cfg)
         while not telegram.inbox.empty():
-            fix.handle(telegram.inbox.get(), state, cfg, CTX["brain"], CTX["http"])
+            m = telegram.inbox.get()
+            if "link" in m:  # «✏️ Исправить»: ответ на вопрос бота = правка того же ролика
+                if str(m["to"]) in state.posts:
+                    state.posts[str(m["link"])] = state.posts[str(m["to"])]
+                continue
+            fix.handle(m, state, cfg, CTX["brain"], CTX["http"])
             push_state()
     except Exception as e:
         log(f"⚠️ tick: {type(e).__name__}: {e}")
@@ -358,6 +364,19 @@ def run() -> int:
         telegram.listen_buttons()  # кнопки «куда выложено» и правки ответом на ролик
     log("режим: " + (f"утренняя пачка в {s['deliver_at']} (в очереди {len(state.queue)})" if deliver.morning(cfg)
                      else "присылаю сразу"))
+    if send and deliver.morning(cfg):
+        try:
+            # 30.11: из утренней пачки годными оказались 3 из 15 (камера не туда) → 3 лучших из очереди — сразу,
+            # остальные переделать с новым кадром к утру. Один раз.
+            if not state.flags.get("now3_3011"):
+                state.flags["now3_3011"] = True
+                deliver.now_batch(state, cfg, 3, rest="drop")
+            elif int(os.getenv("NOW_CLIPS") or 0) > 0:  # кнопка Run workflow → «прислать сейчас N»
+                deliver.now_batch(state, cfg, int(os.environ["NOW_CLIPS"]))
+        except Exception as e:
+            log(f"⚠️ отправка сейчас: {type(e).__name__}: {e}")
+        state.save()
+        push_state()
     listen = float(os.getenv("LISTEN_MINUTES") or 330)
     deadline = time.monotonic() + listen * 60
     while time.monotonic() < deadline - 30 * 60:

@@ -97,17 +97,42 @@ def due(state: State, cfg: dict) -> bool:
     return now.strftime("%Y-%m-%d") != state.delivered and (now.hour, now.minute) >= (h, m)
 
 
-def deliver(state: State, cfg: dict) -> int:
-    """Прислать всю очередь. → сколько роликов отправлено."""
+def _drop(state: State, it: dict) -> None:
+    """Убрать ролик из очереди без отправки: файлы из релиза — прочь, момент снова свободен (переделается лучше)."""
+    for name in it["files"]:
+        _gh("release", "delete-asset", TAG, name, "--yes")
+    vod = it["recipe"].get("vod")
+    state.used = [u for u in state.used if not (u["title"] == it["title"] and (vod is None or u["vod"] == vod))]
+    state.queue.remove(it)
+
+
+def now_batch(state: State, cfg: dict, n: int, rest: str = "keep") -> int:
+    """Прислать n лучших роликов из очереди прямо сейчас (не дожидаясь утра). rest="drop" — остальные выкинуть,
+    чтобы бот сделал их заново по новым правилам."""
+    score = lambda it: (it["recipe"].get("d") or {}).get("score", 6)
+    best = sorted(state.queue, key=score, reverse=True)[:n]
+    if rest == "drop":
+        for it in [x for x in state.queue if x not in best]:
+            _drop(state, it)
+        log(f"   очередь: старые ролики выкинуты, переделаю к утру (осталось {len(state.queue)})")
+    state.queue = best + [x for x in state.queue if x not in best]
+    return deliver(state, cfg, limit=n, header=f"⚡ <b>Ещё {len(best)} нарезки на сегодня</b> — лучшие из готовых.",
+                   mark=False)
+
+
+def deliver(state: State, cfg: dict, limit: int = 0, header: str = "", mark: bool = True) -> int:
+    """Прислать очередь (или первые limit). mark — отметить, что утренняя пачка на сегодня прислана.
+    → сколько роликов отправлено."""
     day = _now(cfg).strftime("%Y-%m-%d")
-    q = list(state.queue)
-    log(f"☀️ утренняя пачка: {len(q)} роликов")
+    q = list(state.queue)[:limit] if limit else list(state.queue)
+    log(f"☀️ отправляю пачку: {len(q)} роликов")
     if not q:
-        telegram.message("☀️ Доброе утро! За ночь ни одного годного ролика не набралось — "
-                         "пришлю, как только сделаю.")
-        state.delivered = day
+        if mark:
+            telegram.message("☀️ Доброе утро! За ночь ни одного годного ролика не набралось — "
+                             "пришлю, как только сделаю.")
+            state.delivered = day
         return 0
-    telegram.message(f"☀️ <b>Доброе утро!</b> Ролики на сегодня: <b>{len(q)}</b> "
+    telegram.message(header or f"☀️ <b>Доброе утро!</b> Ролики на сегодня: <b>{len(q)}</b> "
                      f"(каждый — 3 версии: TikTok, Instagram, YouTube). Выкладывай в течение дня и отмечай кнопками.")
     QDIR.mkdir(parents=True, exist_ok=True)
     sent = 0
@@ -130,7 +155,7 @@ def deliver(state: State, cfg: dict) -> int:
         state.queue.remove(it)
         state.save()
         push_state()
-    if not state.queue:
+    if mark and not state.queue:
         state.delivered = day
     state.save()
     push_state()

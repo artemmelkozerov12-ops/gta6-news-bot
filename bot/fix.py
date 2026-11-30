@@ -25,6 +25,9 @@ EDIT = {
         "caption": {"type": "string"}, "hooks_alt": {"type": "array", "items": {"type": "string"}},
         "hook": _SPAN, "story": {"type": "array", "items": _SPAN}, "zoom_at": {"type": "number"},
         "tiktok_desc": {"type": "string"}, "youtube_title": {"type": "string"},
+        "framing": {"type": "object", "properties": {
+            "mode": {"type": "string", "enum": ["faces", "point", "wide"]}, "x": {"type": "number"}},
+            "required": ["mode", "x"]},
         "extra_bleeps": {"type": "array", "items": _SPAN}, "no_bleeps": {"type": "array", "items": {"type": "string"}},
         "title": {"type": "string"}, "drop": {"type": "array", "items": {"type": "integer"}},
         "whats": {"type": "array", "items": {"type": "string"}},
@@ -33,8 +36,8 @@ EDIT = {
     "required": ["answer"],
 }
 
-HELP = ("✏️ Чтобы поправить ролик, <b>ответь</b> на него (свайп влево по видео или по сообщению с кнопками) и напиши, "
-        "что изменить. Например:\n• «поменяй хук на ТУАЛЕТНЫЙ ЭТИКЕТ ОТ КОЛОТАЯ»\n• «начни на 3 секунды раньше»\n"
+HELP = ("✏️ Чтобы поправить ролик, нажми под ним «✏️ Исправить» (или ответь на него свайпом влево) и напиши, "
+        "что изменить. Например:\n• «фокус на монитор, не видно, что крутят»\n• «поменяй хук на ТУАЛЕТНЫЙ ЭТИКЕТ ОТ КОЛОТАЯ»\n• «начни на 3 секунды раньше»\n"
         "• «запикай ещё, где пацан в шубе матерится»\n• «убери #2» (в подборке)")
 
 
@@ -46,7 +49,6 @@ def handle(msg: dict, state: State, cfg: dict, brain: Brain, http: Http) -> None
         telegram.reply(f"{why}{HELP}\n\n{deliver.status(state, cfg)}", msg["id"])
         return
     rec = state.recipes[pid]
-    telegram.reply("✏️ Принял, переделываю — минут 5–10.", msg["id"])
     log(f"✏️ правка: «{msg['text'][:80]}»")
     try:
         answer = (story if rec["type"] == "story" else comp)(rec, msg["text"], state, cfg, brain, http)
@@ -86,7 +88,9 @@ def story(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Ht
         dur = edit.duration(src)
         words = transcribe.words(src, cfg)
         d = dict(rec["d"])
-        cur = {k: d.get(k) for k in ("caption", "hooks_alt", "hook", "story", "zoom_at", "tiktok_desc", "youtube_title")}
+        cur = {k: d.get(k) for k in ("caption", "hooks_alt", "hook", "story", "zoom_at", "framing", "tiktok_desc",
+                                     "youtube_title")}
+        cur["framing"] = cur["framing"] or {"mode": "faces", "x": 0.5}
         e = _ask(brain, cfg, instr, cur, transcribe.as_text(words), dur)
         if not e:
             return None
@@ -101,8 +105,10 @@ def story(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Ht
         st = [x for x in (_span(y, dur) for y in e.get("story") or []) if x]
         if st and st != d.get("story"):
             d["story"], d["setup_at"], d["punch_at"] = st, None, None  # границы задал пользователь
-        if isinstance(e.get("zoom_at"), (int, float)) and 0 < e["zoom_at"] < dur:
+        if isinstance(e.get("zoom_at"), (int, float)) and 0 <= e["zoom_at"] < dur:
             d["zoom_at"] = float(e["zoom_at"])
+        if isinstance(e.get("framing"), dict) and e["framing"].get("mode") in ("faces", "point", "wide"):
+            d["framing"] = e["framing"]
         p = edit.plan(d, words, cfg, dur)
         if not p:
             return "⚠️ С такими границами ролик не собрать (слишком коротко) — попробуй по-другому."
@@ -111,7 +117,7 @@ def story(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Ht
             caption = rec.get("prefix", "") + d["caption"].upper()
         base = f"fix_{vod['start']:%m%d}_{int(rec['a'])}"
         main = edit.render(src, p, caption, WORK / f"{base}_main.mp4", cfg, end_text=rec.get("end_text", ""),
-                           names=bool(cfg["formats"].get("names")))
+                           names=bool(cfg["formats"].get("names")), frame=d.get("framing"))
         segs = edit._segments(p)
         exact = transcribe.words(src, cfg, "exact", a=max(0.0, min(x for x, _ in segs) - 0.5),
                                  b=max(y for _, y in segs) + 0.5)
