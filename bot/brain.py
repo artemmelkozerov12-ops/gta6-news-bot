@@ -125,8 +125,8 @@ class Brain:
     def judge(self, video: Path, transcript: str, dur: float) -> dict | None:
         """Кусок стрима → решение (время — секунды от начала куска) или None, если все модели недоступны."""
         c = self.cfg
-        d = self._ask(video, c["judge_prompt"], c["judge_user"].format(dur=f"{dur:.0f}", transcript=transcript or "(речи нет)"),
-                      SCHEMA)
+        d = self._ask(video, c["judge_prompt"] + self._taste(), c["judge_user"].format(
+            dur=f"{dur:.0f}", transcript=transcript or "(речи нет)"), SCHEMA)
         if d:
             fx = lambda t: fix_spelling(fix_letters(str(t)), c)
             for k in ("caption", "tiktok_desc", "youtube_title"):
@@ -140,7 +140,13 @@ class Brain:
 
     def review(self, video: Path) -> dict | None:
         """Готовый ролик глазами зрителя без контекста: понятно ли, есть ли завязка и развязка."""
-        return self._ask(video, self.cfg["review_prompt"], "Оцени этот ролик.", REVIEW)
+        return self._ask(video, self.cfg["review_prompt"] + self._taste(), "Оцени этот ролик.", REVIEW)
+
+    def _taste(self) -> str:
+        t = "\n".join(x for x in (str(self.cfg.get("taste_seed") or "").strip(),
+                                   str(self.cfg.get("_taste") or "").strip()) if x)
+        return ("\n\nВКУС АВТОРА КАНАЛА — выведен из его оценок готовых роликов, учитывай ОБЯЗАТЕЛЬНО (то, что ему "
+                f"не нравится, — ok=false / низкая оценка):\n{t}") if t else ""
 
     def ask_text(self, system: str, user: str, schema: dict, video: Path | None = None) -> dict | None:
         """Правка ролика по просьбе пользователя (текст + по возможности видео куска) → JSON по схеме."""

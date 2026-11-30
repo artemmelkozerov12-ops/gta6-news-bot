@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
-from . import compile, deliver, edit, fix, kick, moments, telegram, transcribe
+from . import compile, deliver, edit, fix, kick, moments, taste, telegram, transcribe
 from .brain import Brain
 from .media import loudness_track
 from .state import State
@@ -126,6 +126,10 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
         prx = edit.proxy(main, WORK / f"{base}_main_360.mp4")
         rv = brain.review(prx)
         prx.unlink(missing_ok=True)
+    if check != "none" and rv is None:  # все модели заняты: без проверки не отправляем (раньше уходило как есть)
+        log("   ⏭ проверка зрителем не ответила — ролик не шлю непроверенным")
+        main.unlink(missing_ok=True)
+        return None
     if rv:
         if check == "part1":
             ok = rv["clear"] and rv["has_setup"] and rv["score"] >= s["min_review"] - 1
@@ -312,7 +316,26 @@ def tick() -> None:
                 if str(m["to"]) in state.posts:
                     state.posts[str(m["link"])] = state.posts[str(m["to"])]
                 continue
-            fix.handle(m, state, cfg, CTX["brain"], CTX["http"])
+            if "bad" in m:  # «👎 Плохо»: ответ на вопрос «почему?» = отзыв об этом ролике
+                pid = state.posts.get(str(m["to"]))
+                if pid:
+                    state.bad_prompts[str(m["bad"])] = pid
+                    taste.add(state, pid, "bad")  # даже если не напишет почему
+                continue
+            if "liked" in m:  # «✅ Выложено» = понравилось
+                pid = state.posts.get(str(m["liked"]))
+                if pid:
+                    taste.add(state, pid, "good") if m["on"] else taste.remove(state, pid, "good")
+                continue
+            pid = state.bad_prompts.pop(str(m.get("reply_to") or 0), None)
+            if pid:  # комментарий к «плохо»: в базу, ролик (и вопрос с ответом) — из чата
+                taste.add(state, pid, "bad", m["text"])
+                telegram.delete(state.recipes.get(pid, {}).get("ids", []) + [m["reply_to"], m["id"]])
+            else:
+                fix.handle(m, state, cfg, CTX["brain"], CTX["http"])
+            push_state()
+        if taste.update(state, cfg, CTX["brain"]):
+            cfg["_taste"] = state.taste
             push_state()
     except Exception as e:
         log(f"⚠️ tick: {type(e).__name__}: {e}")
@@ -359,6 +382,7 @@ def run() -> int:
             st.update(next=0, done=False, retry1=True)
 
     CTX.update(state=state, cfg=cfg, brain=brain, http=http, send=send)
+    cfg["_taste"] = state.taste  # правила вкуса автора → в подсказки Gemini
     deliver.prune(state)
     if send:
         telegram.listen_buttons()  # кнопки «куда выложено» и правки ответом на ролик

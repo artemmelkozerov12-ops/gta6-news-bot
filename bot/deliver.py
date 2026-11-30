@@ -52,7 +52,7 @@ def _ensure_release() -> bool:
 def register(state: State, ids: list[int], recipe: dict) -> None:
     """Запомнить, какие сообщения относятся к ролику (ответ на любое из них = правка этого ролика)."""
     pid = f"p{int(utcnow().timestamp() * 1000)}"
-    state.recipes[pid] = dict(recipe, ts=utcnow().isoformat())
+    state.recipes[pid] = dict(recipe, ts=utcnow().isoformat(), ids=[i for i in ids if i])
     for i in ids:
         if i:
             state.posts[str(i)] = pid
@@ -177,3 +177,4 @@ def prune(state: State, days: int = 10) -> None:
     old = (utcnow() - timedelta(days=days)).isoformat()
     state.recipes = {k: v for k, v in state.recipes.items() if v.get("ts", "") >= old}
     state.posts = {k: v for k, v in state.posts.items() if v in state.recipes}
+    state.bad_prompts = {k: v for k, v in state.bad_prompts.items() if v in state.recipes}

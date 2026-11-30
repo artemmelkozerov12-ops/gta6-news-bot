@@ -25,6 +25,9 @@ class State:
         self.delivered: str = d.get("delivered", "")  # день, когда утренняя пачка уже прислана
         self.posts: dict = d.get("posts", {})      # id сообщения в Telegram → id рецепта (для правок ответом)
         self.flags: dict = d.get("flags", {})      # разовые действия, которые уже сделаны
+        self.feedback: list[dict] = d.get("feedback", [])  # оценки автора: [{pid, verdict good|bad, comment, clip}]
+        self.taste: str = d.get("taste", "")       # правила вкуса автора (пишет Gemini по оценкам) → в подсказки
+        self.bad_prompts: dict = d.get("bad_prompts", {})  # id вопроса «почему плохо?» → id рецепта
         self.recipes: dict = d.get("recipes", {})  # id рецепта → как ролик собран (запись, окно, решение Gemini)
 
     @classmethod
@@ -38,7 +41,8 @@ class State:
         self.daily = dict(sorted(self.daily.items())[-14:])
         PATH.write_text(json.dumps({"vods": self.vods, "used": self.used, "daily": self.daily, "beats": self.beats,
                                     "comp": self.comp, "queue": self.queue, "delivered": self.delivered,
-                                    "posts": self.posts, "recipes": self.recipes, "flags": self.flags}, ensure_ascii=False, indent=1),
+                                    "posts": self.posts, "recipes": self.recipes, "flags": self.flags,
+                                    "feedback": self.feedback, "taste": self.taste, "bad_prompts": self.bad_prompts}, ensure_ascii=False, indent=1),
                         encoding="utf-8")
 
     @staticmethod

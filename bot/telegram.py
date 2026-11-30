@@ -104,13 +104,27 @@ OFF, ON = "⬜", "✅"
 
 def _kb(done: bool) -> dict:
     return {"inline_keyboard": [[{"text": f"{ON if done else OFF} Выложено", "callback_data": "posted"},
-                                 {"text": "✏️ Исправить", "callback_data": "fix"}]]}
+                                 {"text": "✏️ Исправить", "callback_data": "fix"},
+                                 {"text": "👎 Плохо", "callback_data": "bad"}]]}
 
 
 def _status(title: str, done: bool) -> str:
     if done:
         return f"✅ <b>Выложено</b> · {title}"
-    return f"📌 {title}\nВыложил — нажми «Выложено». Что-то не так — «✏️ Исправить»."
+    return (f"📌 {title}\nВыложил — «Выложено». Поправить — «✏️ Исправить». Не нравится — «👎 Плохо» "
+            f"(напишешь почему — удалю ролик и учту).")
+
+
+def delete(ids: list[int]) -> None:
+    """Удалить сообщения из чата (Telegram разрешает боту в личке в течение 48 ч)."""
+    for i in ids:
+        try:
+            httpx.post(_api("deleteMessage"), data={"chat_id": _chat(), "message_id": i}, timeout=30)
+        except Exception as e:
+            log(f"Telegram deleteMessage: {type(e).__name__}: {e}")
+
+
+_bad_asked: set[int] = set()  # id вопросов «почему плохо?» (чтобы ответить пользователю правильными словами)
 
 
 def posted_buttons(title: str) -> int:
@@ -154,7 +168,19 @@ def _on_press(q: dict) -> None:
     msg, key = q.get("message") or {}, str(q.get("data", ""))
     note = "Это не твой бот 🙂"
     if str((q.get("from") or {}).get("id")) == _chat() and msg:
-        if key == "fix":
+        if key == "bad":
+            r = httpx.post(_api("sendMessage"), data={
+                "chat_id": _chat(), "parse_mode": "HTML",
+                "text": "👎 Почему не нравится? Напиши <b>ответом на это сообщение</b> — например: «скучно, ни о чём», "
+                        "«камера не туда», «хук не цепляет», «слишком длинно». Ролик удалю, а бот учтёт.",
+                "reply_parameters": json.dumps({"message_id": msg["message_id"], "allow_sending_without_reply": True}),
+                "reply_markup": json.dumps({"force_reply": True, "input_field_placeholder": "Почему плохо?"})},
+                timeout=30)
+            if r.status_code == 200:
+                _bad_asked.add(r.json()["result"]["message_id"])
+                inbox.put({"bad": r.json()["result"]["message_id"], "to": msg["message_id"]})
+            note = "Напиши, почему плохо"
+        elif key == "fix":
             r = httpx.post(_api("sendMessage"), data={
                 "chat_id": _chat(), "parse_mode": "HTML",
                 "text": "✏️ Напиши <b>ответом на это сообщение</b>, что исправить в ролике. Например: «фокус на "
@@ -172,6 +198,7 @@ def _on_press(q: dict) -> None:
                 "chat_id": msg["chat"]["id"], "message_id": msg["message_id"], "parse_mode": "HTML",
                 "text": _status(html.escape(_title_of(msg)), done), "reply_markup": json.dumps(_kb(done))}, timeout=30)
             note = "Выложено ✅" if done else "Отметку снял"
+            inbox.put({"liked": msg["message_id"], "on": done})  # «выложил» = понравилось → в базу вкуса
     httpx.post(_api("answerCallbackQuery"), data={"callback_query_id": q["id"], "text": note}, timeout=30)
 
 
@@ -183,7 +210,9 @@ def _on_message(m: dict) -> None:
     if str((m.get("from") or {}).get("id")) != _chat() or not m.get("text"):
         return
     to = (m.get("reply_to_message") or {}).get("message_id", 0)
-    if to:  # сразу отвечаем, что услышали: сама правка — когда главный поток освободится
+    if to in _bad_asked:
+        reply("👎 Понял. Удаляю ролик и учту это в следующих.", m["message_id"])
+    elif to:  # сразу отвечаем, что услышали: сама правка — когда главный поток освободится
         reply("✏️ Принял, переделываю — пришлю новую версию минут через 5–15.", m["message_id"])
     inbox.put({"text": m["text"].strip(), "id": m["message_id"], "reply_to": to})
 
