@@ -131,9 +131,9 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
             ok = rv["clear"] and rv["has_setup"] and rv["score"] >= s["min_review"] - 1
         else:
             ok = rv["clear"] and rv["has_setup"] and rv["has_punch"] and rv["ends_well"] and \
-                rv.get("framing_ok", True) and rv["score"] >= s["min_review"]
+                rv.get("framing_ok", True) and rv.get("point", True) and rv["score"] >= s["min_review"]
         log(f"   👀 проверка зрителем: {rv['score']}/10, понятно={rv['clear']}, завязка={rv['has_setup']}, "
-            f"развязка={rv['has_punch']}, концовка={rv['ends_well']}, кадр={rv.get('framing_ok')} — {rv['problem'][:90]}")
+            f"развязка={rv['has_punch']}, концовка={rv['ends_well']}, кадр={rv.get('framing_ok')}, суть={rv.get('point')} — {rv['problem'][:90]}")
         if not ok:
             main.unlink(missing_ok=True)
             return None

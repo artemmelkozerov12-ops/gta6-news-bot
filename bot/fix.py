@@ -38,12 +38,22 @@ EDIT = {
 
 HELP = ("✏️ Чтобы поправить ролик, нажми под ним «✏️ Исправить» (или ответь на него свайпом влево) и напиши, "
         "что изменить. Например:\n• «фокус на монитор, не видно, что крутят»\n• «поменяй хук на ТУАЛЕТНЫЙ ЭТИКЕТ ОТ КОЛОТАЯ»\n• «начни на 3 секунды раньше»\n"
-        "• «запикай ещё, где пацан в шубе матерится»\n• «убери #2» (в подборке)")
+        "• «запикай ещё, где пацан в шубе матерится»\n• «убери #2» (в подборке)\n\n"
+        "⚡ Нужны ролики прямо сейчас — напиши «пришли 5».")
 
 
 def handle(msg: dict, state: State, cfg: dict, brain: Brain, http: Http) -> None:
     """Одно сообщение пользователя из Telegram."""
     pid = state.posts.get(str(msg.get("reply_to") or 0))
+    want = re.search(r"(?:пришли|скинь|давай|ещ[её]|сейчас|кинь)\D{0,12}(\d{1,2})|^/now\s*(\d{1,2})", msg["text"].lower())
+    if not msg.get("reply_to") and want:
+        n = min(15, int(want.group(1) or want.group(2)))
+        sent = deliver.now_batch(state, cfg, n)
+        owe = n - sent
+        state.flags["owe"] = owe
+        telegram.reply(f"⚡ Отправил {sent} из готовых." + (f" Ещё {owe} доделаю и пришлю сразу, как будут готовы."
+                                                           if owe > 0 else ""), msg["id"])
+        return
     if not pid or pid not in state.recipes:
         why = "Не нашёл, к какому ролику это. " if msg.get("reply_to") else ""
         telegram.reply(f"{why}{HELP}\n\n{deliver.status(state, cfg)}", msg["id"])
@@ -61,11 +71,14 @@ def handle(msg: dict, state: State, cfg: dict, brain: Brain, http: Http) -> None
     state.save()
 
 
-def _ask(brain: Brain, cfg: dict, instr: str, current: dict, transcript: str = "", dur: float = 0) -> dict | None:
+def _ask(brain: Brain, cfg: dict, instr: str, current: dict, transcript: str = "", dur: float = 0,
+         video=None) -> dict | None:
     user = f"Просьба пользователя: {instr}\n\nСейчас у ролика:\n{json.dumps(current, ensure_ascii=False)}"
     if transcript:
         user += f"\n\nДлина куска: {dur:.0f} с. Расшифровка (слово@секунда):\n{transcript}"
-    return brain.ask_text(cfg["edit_prompt"], user, EDIT)
+    if video:
+        user += "\n\nПриложено видео всего куска стрима (время в нём = время в расшифровке) — смотри, где что происходит."
+    return brain.ask_text(cfg["edit_prompt"], user, EDIT, video)
 
 
 def _span(x, dur: float) -> dict | None:
@@ -91,7 +104,9 @@ def story(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Ht
         cur = {k: d.get(k) for k in ("caption", "hooks_alt", "hook", "story", "zoom_at", "framing", "tiktok_desc",
                                      "youtube_title")}
         cur["framing"] = cur["framing"] or {"mode": "faces", "x": 0.5}
-        e = _ask(brain, cfg, instr, cur, transcribe.as_text(words), dur)
+        prx = edit.proxy(src, WORK / f"{src.stem}_360.mp4")  # Gemini видит, где что происходит (удар, монитор)
+        e = _ask(brain, cfg, instr, cur, transcribe.as_text(words), dur, prx)
+        prx.unlink(missing_ok=True)
         if not e:
             return None
         for k in ("caption", "tiktok_desc", "youtube_title"):

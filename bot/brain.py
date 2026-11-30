@@ -49,9 +49,9 @@ SCHEMA = {
 REVIEW = {
     "type": "object",
     "properties": {"clear": {"type": "boolean"}, "has_setup": {"type": "boolean"}, "has_punch": {"type": "boolean"},
-                   "ends_well": {"type": "boolean"}, "framing_ok": {"type": "boolean"},
+                   "ends_well": {"type": "boolean"}, "framing_ok": {"type": "boolean"}, "point": {"type": "boolean"},
                    "score": {"type": "integer"}, "problem": {"type": "string"}},
-    "required": ["clear", "has_setup", "has_punch", "ends_well", "framing_ok", "score", "problem"],
+    "required": ["clear", "has_setup", "has_punch", "ends_well", "framing_ok", "point", "score", "problem"],
 }
 
 
@@ -142,9 +142,9 @@ class Brain:
         """Готовый ролик глазами зрителя без контекста: понятно ли, есть ли завязка и развязка."""
         return self._ask(video, self.cfg["review_prompt"], "Оцени этот ролик.", REVIEW)
 
-    def ask_text(self, system: str, user: str, schema: dict) -> dict | None:
-        """Только текст (правка ролика по просьбе пользователя) → JSON по схеме."""
-        d = self._ask(None, system, user, schema)
+    def ask_text(self, system: str, user: str, schema: dict, video: Path | None = None) -> dict | None:
+        """Правка ролика по просьбе пользователя (текст + по возможности видео куска) → JSON по схеме."""
+        d = self._ask(video, system, user, schema)
         if d:
             for k in ("caption", "tiktok_desc", "youtube_title", "title"):
                 if isinstance(d.get(k), str):

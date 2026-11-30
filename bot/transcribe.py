@@ -32,8 +32,15 @@ def words(path: Path, cfg: dict, kind: str = "fast", a: float | None = None,
     if not len(au):
         return []
     beam = int(cfg["whisper"]["fast_beam"] if kind == "fast" else 5)
-    seg, _ = model(cfg, kind).transcribe(au, word_timestamps=True, beam_size=beam, initial_prompt=PROMPT,
-                                         vad_filter=kind == "fast", condition_on_previous_text=False)
+    m = model(cfg, kind)
+    seg, info = m.transcribe(au, word_timestamps=True, beam_size=beam, initial_prompt=PROMPT,
+                             vad_filter=kind == "fast", condition_on_previous_text=False)
+    if info.language not in ("uk", "ru"):  # 30.11: язык определился как иврит → расшифровка-мусор
+        probs = dict(info.all_language_probs or [])
+        lang = "ru" if probs.get("ru", 0) > probs.get("uk", 0) else "uk"
+        log(f"   Whisper: язык «{info.language}» — расшифровываю как {lang}")
+        seg, _ = m.transcribe(au, word_timestamps=True, beam_size=beam, initial_prompt=PROMPT, language=lang,
+                              vad_filter=kind == "fast", condition_on_previous_text=False)
     off = a or 0.0
     return [(w.word.strip(), round(w.start + off, 2), round(w.end + off, 2))
             for s in seg for w in s.words if w.word.strip()]

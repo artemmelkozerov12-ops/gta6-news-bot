@@ -73,6 +73,9 @@ def ship(state: State, cfg: dict, files: dict, caps: list[str], title: str, reci
     """Готовый ролик (3 версии) → в утреннюю очередь или сразу в Telegram. True — ролик не потерян."""
     if not send:
         return True
+    if state.flags.get("owe", 0) > 0:  # пользователь просил «пришли N», а готовых не хватило — шлём сразу
+        state.flags["owe"] -= 1
+        return send_now(state, files, caps, title, recipe, label)
     if morning(cfg) and _ensure_release():
         names = [f.name for f in files.values()]
         r = _gh("release", "upload", TAG, *[str(f) for f in files.values()], "--clobber")

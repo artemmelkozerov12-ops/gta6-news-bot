@@ -103,7 +103,11 @@ def plan(d: dict, words: list, cfg: dict, win_dur: float) -> dict | None:
     merged[-1][1] = min(win_dur, _snap(merged[-1][1], words, False))
     if total() < e["min_video"] - 0.3:
         return None
-    # длиннее 25 с — режем с начала истории (концовку не трогаем)
+    # сильно длиннее максимума — не годится: обрезка с начала выкидывала лучший момент (30.11: плойка)
+    if total() > e["max_video"] * 1.3:
+        log(f"   ⏭ история {total():.0f} с — слишком длинная, обрезать без потери смысла нельзя")
+        return None
+    # чуть длиннее — режем с начала истории (концовку не трогаем)
     while total() > e["max_video"] and merged:
         over = (total() - e["max_video"]) * sp + 0.05
         a, b = merged[0]
