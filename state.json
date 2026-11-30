@@ -5382,5 +5382,8 @@
  },
  "flags": {
   "now3_3011": true
- }
+ },
+ "feedback": [],
+ "taste": "",
+ "bad_prompts": {}
 }
