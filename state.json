@@ -1978,9 +1978,9 @@
   },
   "136737605": {
    "title": "Я і Евеліни",
-   "next": 8,
+   "next": 10,
    "sent": 3,
-   "done": false,
+   "done": true,
    "cands": [
     {
      "a": 1170.0,
@@ -5039,7 +5039,7 @@
   }
  ],
  "comp": {
-  "since": 8,
+  "since": 9,
   "day": "2026-12-01",
   "n": 3,
   "last_kind": "core"
