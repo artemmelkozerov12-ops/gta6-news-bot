@@ -120,7 +120,8 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
         return None
     base = f"{vod['start']:%m%d}_{int(c['a'])}{'_p' + tag if tag else ''}"
     main = edit.render(src, p, caption, WORK / f"{base}_main.mp4", cfg, end_text=end_text,
-                       names=bool(cfg["formats"].get("names")), frame=d.get("framing"))
+                       names=bool(cfg["formats"].get("names")), frame=d.get("framing"),
+                       shots=edit.shots_of(d, edit.duration(src)))
     rv = None
     if check != "none":  # проверка: понятно ли без контекста, есть ли завязка и развязка
         prx = edit.proxy(main, WORK / f"{base}_main_360.mp4")
@@ -135,9 +136,10 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
             ok = rv["clear"] and rv["has_setup"] and rv["score"] >= s["min_review"] - 1
         else:
             ok = rv["clear"] and rv["has_setup"] and rv["has_punch"] and rv["ends_well"] and \
-                rv.get("framing_ok", True) and rv.get("point", True) and rv["score"] >= s["min_review"]
+                rv.get("framing_ok", True) and rv.get("point", True) and rv.get("taste_ok", True) and \
+                rv["score"] >= s["min_review"]
         log(f"   👀 проверка зрителем: {rv['score']}/10, понятно={rv['clear']}, завязка={rv['has_setup']}, "
-            f"развязка={rv['has_punch']}, концовка={rv['ends_well']}, кадр={rv.get('framing_ok')}, суть={rv.get('point')} — {rv['problem'][:90]}")
+            f"развязка={rv['has_punch']}, концовка={rv['ends_well']}, кадр={rv.get('framing_ok')}, суть={rv.get('point')}, вкус={rv.get('taste_ok')} — {rv['problem'][:90]}")
         if not ok:
             main.unlink(missing_ok=True)
             return None
@@ -334,16 +336,18 @@ def tick() -> None:
                 pid = state.posts.get(str(m["liked"]))
                 if pid:
                     taste.add(state, pid, "good") if m["on"] else taste.remove(state, pid, "good")
+                    if m["on"]:  # выложил — ролик из чата убираем (в базе вкуса он остаётся)
+                        telegram.delete(state.recipes.get(pid, {}).get("ids", []) or [m["liked"]])
                 continue
             pid = state.bad_prompts.pop(str(m.get("reply_to") or 0), None)
             if pid:  # комментарий к «плохо»: в базу, ролик (и вопрос с ответом) — из чата
                 taste.add(state, pid, "bad", m["text"])
-                telegram.delete(state.recipes.get(pid, {}).get("ids", []) + [m["reply_to"], m["id"]])
+                telegram.delete(state.recipes.get(pid, {}).get("ids", []) + [m["reply_to"], m["id"], m.get("ack", 0)])
             else:
                 fix.handle(m, state, cfg, CTX["brain"], CTX["http"])
             push_state()
-        if taste.update(state, cfg, CTX["brain"]):
-            cfg["_taste"] = state.taste
+        if taste.update(state, cfg, CTX["brain"]) or state.flags.pop("taste_fresh", False):
+            cfg["_taste"] = taste.prompt(state)
             push_state()
     except Exception as e:
         log(f"⚠️ tick: {type(e).__name__}: {e}")
@@ -390,7 +394,7 @@ def run() -> int:
             st.update(next=0, done=False, retry1=True)
 
     CTX.update(state=state, cfg=cfg, brain=brain, http=http, send=send)
-    cfg["_taste"] = state.taste  # правила вкуса автора → в подсказки Gemini
+    cfg["_taste"] = taste.prompt(state)  # правила вкуса автора + его свежие «плохо» дословно → в подсказки Gemini
     deliver.prune(state)
     if send:
         telegram.listen_buttons()  # кнопки «куда выложено» и правки ответом на ролик

@@ -110,7 +110,7 @@ def _kb(done: bool) -> dict:
 
 def _status(title: str, done: bool) -> str:
     if done:
-        return f"✅ <b>Выложено</b> · {title}"
+        return f"✅ <b>Выложено</b> · {title}"  # (сообщения ролика бот сразу удаляет — чат не засоряется)
     return (f"📌 {title}\nВыложил — «Выложено». Поправить — «✏️ Исправить». Не нравится — «👎 Плохо» "
             f"(напишешь почему — удалю ролик и учту).")
 
@@ -143,15 +143,17 @@ def posted_buttons(title: str) -> int:
     return 0
 
 
-def reply(text: str, to: int = 0) -> None:
-    """Короткий ответ на сообщение пользователя (никогда не роняет бота)."""
+def reply(text: str, to: int = 0) -> int:
+    """Короткий ответ на сообщение пользователя (никогда не роняет бота). → id ответа (0 — не ушёл)."""
     data = {"chat_id": _chat(), "text": text, "parse_mode": "HTML", "disable_web_page_preview": "true"}
     if to:
         data["reply_parameters"] = json.dumps({"message_id": to, "allow_sending_without_reply": True})
     try:
-        httpx.post(_api("sendMessage"), data=data, timeout=60)
+        r = httpx.post(_api("sendMessage"), data=data, timeout=60)
+        return r.json().get("result", {}).get("message_id", 0) if r.status_code == 200 else 0
     except Exception as e:
         log(f"Telegram reply: {type(e).__name__}: {e}")
+        return 0
 
 
 def _title_of(msg: dict) -> str:
@@ -210,11 +212,13 @@ def _on_message(m: dict) -> None:
     if str((m.get("from") or {}).get("id")) != _chat() or not m.get("text"):
         return
     to = (m.get("reply_to_message") or {}).get("message_id", 0)
+    ack = 0
     if to in _bad_asked:
-        reply("👎 Понял. Удаляю ролик и учту это в следующих.", m["message_id"])
+        ack = reply("👎 Понял. Удаляю ролик и учту это в следующих.", m["message_id"])
     elif to:  # сразу отвечаем, что услышали: сама правка — когда главный поток освободится
-        reply("✏️ Принял, переделываю — пришлю новую версию минут через 5–15.", m["message_id"])
-    inbox.put({"text": m["text"].strip(), "id": m["message_id"], "reply_to": to})
+        ack = reply("✏️ Принял, переделываю — пришлю новую версию минут через 5–15. Старую потом уберу.",
+                    m["message_id"])
+    inbox.put({"text": m["text"].strip(), "id": m["message_id"], "reply_to": to, "ack": ack})
 
 
 def _poll() -> None:

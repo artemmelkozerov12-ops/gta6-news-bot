@@ -28,6 +28,10 @@ EDIT = {
         "framing": {"type": "object", "properties": {
             "mode": {"type": "string", "enum": ["faces", "point", "wide"]}, "x": {"type": "number"}},
             "required": ["mode", "x"]},
+        "camera": {"type": "array", "items": {"type": "object", "properties": {
+            "start": {"type": "number"}, "end": {"type": "number"},
+            "mode": {"type": "string", "enum": ["faces", "point", "wide"]}, "x": {"type": "number"}},
+            "required": ["start", "end", "mode", "x"]}},
         "extra_bleeps": {"type": "array", "items": _SPAN}, "no_bleeps": {"type": "array", "items": {"type": "string"}},
         "title": {"type": "string"}, "drop": {"type": "array", "items": {"type": "integer"}},
         "whats": {"type": "array", "items": {"type": "string"}},
@@ -67,7 +71,10 @@ def handle(msg: dict, state: State, cfg: dict, brain: Brain, http: Http) -> None
         answer = f"⚠️ не получилось ({type(e).__name__}): {html.escape(str(e)[:200])}"
     if answer is None:
         answer = "⛔ Gemini сейчас упёрлась в лимиты — напиши эту просьбу ещё раз чуть позже."
-    telegram.reply(answer, msg["id"])
+    if answer.startswith("✅"):  # новая версия пришла (что сделано — в её подписи): старую и переписку убираем
+        telegram.delete(rec.get("ids", []) + [msg.get("reply_to", 0), msg["id"], msg.get("ack", 0)])
+    else:
+        telegram.reply(answer, msg["id"])
     state.save()
 
 
@@ -104,6 +111,7 @@ def story(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Ht
         cur = {k: d.get(k) for k in ("caption", "hooks_alt", "hook", "story", "zoom_at", "framing", "tiktok_desc",
                                      "youtube_title")}
         cur["framing"] = cur["framing"] or {"mode": "faces", "x": 0.5}
+        cur["camera"] = d.get("camera") or []
         prx = edit.proxy(src, WORK / f"{src.stem}_360.mp4")  # Gemini видит, где что происходит (удар, монитор)
         e = _ask(brain, cfg, instr, cur, transcribe.as_text(words), dur, prx)
         prx.unlink(missing_ok=True)
@@ -124,6 +132,8 @@ def story(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Ht
             d["zoom_at"] = float(e["zoom_at"])
         if isinstance(e.get("framing"), dict) and e["framing"].get("mode") in ("faces", "point", "wide"):
             d["framing"] = e["framing"]
+        if isinstance(e.get("camera"), list) and e["camera"]:
+            d["camera"] = e["camera"]
         p = edit.plan(d, words, cfg, dur)
         if not p:
             return "⚠️ С такими границами ролик не собрать (слишком коротко) — попробуй по-другому."
@@ -132,7 +142,8 @@ def story(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Ht
             caption = rec.get("prefix", "") + d["caption"].upper()
         base = f"fix_{vod['start']:%m%d}_{int(rec['a'])}"
         main = edit.render(src, p, caption, WORK / f"{base}_main.mp4", cfg, end_text=rec.get("end_text", ""),
-                           names=bool(cfg["formats"].get("names")), frame=d.get("framing"))
+                           names=bool(cfg["formats"].get("names")), frame=d.get("framing"),
+                           shots=edit.shots_of(d, dur))
         segs = edit._segments(p)
         exact = transcribe.words(src, cfg, "exact", a=max(0.0, min(x for x, _ in segs) - 0.5),
                                  b=max(y for _, y in segs) + 0.5)
@@ -149,7 +160,8 @@ def story(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Ht
         }
         main.unlink(missing_ok=True)
         a_abs = rec["a"] + p["story"][0][0]
-        caps = [f"✏️ <b>Исправлено</b>\n{c}" for c in telegram.captions(d, rec["cand"], vod, beeps, a_abs, cfg)]
+        note = html.escape(e.get("answer") or "")
+        caps = [f"✏️ <b>Исправлено:</b> {note}\n\n{c}" for c in telegram.captions(d, rec["cand"], vod, beeps, a_abs, cfg)]
         ok = deliver.send_now(state, files, caps, d["caption"], dict(rec, d=d, caption=caption), "✏️")
         for f in files.values():
             f.unlink(missing_ok=True)
@@ -180,7 +192,8 @@ def comp(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Htt
     if title.startswith("ТОП-"):
         title = re.sub(r"^ТОП-\d+", f"ТОП-{len(sel)}", title)
     res = compile.build(title, sel, vods, cfg)
-    caps = [f"✏️ <b>Исправлено</b>\n{c}" for c in compile.captions(title, sel, vods, res["beeps"], cfg)]
+    note = html.escape(e.get("answer") or "")
+    caps = [f"✏️ <b>Исправлено:</b> {note}\n\n{c}" for c in compile.captions(title, sel, vods, res["beeps"], cfg)]
     ok = deliver.send_now(state, res["files"], caps, title, dict(rec, title=title, sel=sel), "✏️")
     for f in res["files"].values():
         f.unlink(missing_ok=True)

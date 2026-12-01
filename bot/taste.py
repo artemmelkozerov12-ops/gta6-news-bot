@@ -42,8 +42,25 @@ def add(state: State, pid: str, verdict: str, comment: str = "") -> None:
                            "ts": utcnow().isoformat()})
     state.feedback = state.feedback[-300:]
     state.flags["taste_dirty"] = True
+    state.flags["taste_fresh"] = True  # свежая жалоба — в подсказки сразу, не дожидаясь пересборки правил
     log(f"🧠 оценка: {'👍' if verdict == 'good' else '👎'} «{card(rec).get('hook') or card(rec).get('title')}»"
         + (f" — {comment[:80]}" if comment else ""))
+
+
+def prompt(state: State) -> str:
+    """Что добавить в подсказки Gemini: правила вкуса + последние «плохо» с комментариями автора дословно
+    (сжатые правила теряют детали — живые жалобы бот должен видеть сам)."""
+    bad = [f for f in state.feedback if f["verdict"] == "bad" and f.get("comment")][-12:]
+    good = [f for f in state.feedback if f["verdict"] == "good"][-8:]
+    parts = [state.taste] if state.taste else []
+    if bad:
+        parts.append("Свежие ролики, которые автор назвал ПЛОХИМИ (не повторяй эти ошибки!):\n" + "\n".join(
+            f"- «{f['clip'].get('hook') or f['clip'].get('title', '')}» — {f['comment']}" for f in bad))
+    if good:
+        parts.append("Ролики, которые автор ВЫЛОЖИЛ (делай больше такого):\n" + "\n".join(
+            f"- «{f['clip'].get('hook') or f['clip'].get('title', '')}» — {f['clip'].get('about', '')[:120]}"
+            for f in good))
+    return "\n".join(parts)
 
 
 def remove(state: State, pid: str, verdict: str) -> None:

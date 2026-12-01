@@ -275,6 +275,36 @@ def frame_crop(frame: dict | None, cfg: dict) -> tuple[int, float | None]:
     return cw, None
 
 
+def shots_of(d: dict, dur: float) -> list[dict]:
+    """Камера по ходу ролика от Gemini → проверенные куски [{start, end, mode, x}] (время куска стрима)."""
+    out = []
+    for x in d.get("camera") or []:
+        try:
+            a, b, mode = float(x["start"]), float(x["end"]), str(x["mode"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if mode in ("faces", "point", "wide") and 0 <= a < b <= dur + 0.5 and b - a >= 0.8:
+            out.append({"start": a, "end": b, "mode": mode, "x": x.get("x", 0.5)})
+    return sorted(out, key=lambda s: s["start"])
+
+
+def _pieces(segs: list[tuple[Path, float, float]], shots: list[dict] | None, frame: dict | None):
+    """Разрезать отрезки по сменам камеры → [(файл, с, по, кадр, первый кусок отрезка, последний)]."""
+    out = []
+    for src, s, t in segs:
+        pts = sorted({s, t} | {x for sh in shots or [] for x in (sh["start"], sh["end"]) if s + 0.8 < x < t - 0.8})
+        parts = []
+        for a, b in zip(pts, pts[1:]):
+            mid = (a + b) / 2
+            fr = next((sh for sh in shots or [] if sh["start"] <= mid < sh["end"]), None) or frame
+            if parts and (b - a < 0.8 or parts[-1][3] == fr):  # крошки и одинаковые кадры — склеить
+                parts[-1] = (src, parts[-1][1], b, parts[-1][3])
+            else:
+                parts.append((src, a, b, fr))
+        out += [(p[0], p[1], p[2], p[3], i == 0, i == len(parts) - 1) for i, p in enumerate(parts)]
+    return out
+
+
 def _geom(cfg: dict, cw: int | None = None) -> tuple[int, int]:
     fh = round(SRC_H * W / int(cw or cfg["edit"]["crop_w"]) / 2) * 2  # высота картинки после кропа (810 → 1440)
     top = max(0, (H - fh) // 2 + 40)                            # чуть ниже центра: сверху место под мем-подпись
@@ -282,7 +312,7 @@ def _geom(cfg: dict, cw: int | None = None) -> tuple[int, int]:
 
 
 def render(src: Path, p: dict, caption: str, out: Path, cfg: dict, end_text: str = "",
-           names: bool = False, frame: dict | None = None) -> Path:
+           names: bool = False, frame: dict | None = None, shots: list[dict] | None = None) -> Path:
     """История: хук (с мем-подписью) → вспышка + whoosh → история; на панчлайне зум + «бум» + тряска.
     end_text — надпись в последние 2 с («ПРОДОЛЖЕНИЕ — ЧАСТЬ 2»); names — плашки с именами (проба)."""
     sp = float(cfg["edit"]["speed"])
@@ -309,11 +339,11 @@ def render(src: Path, p: dict, caption: str, out: Path, cfg: dict, end_text: str
                 events.append(("Name", name, t, min(total, t + 1.8)))
     if end_text:
         events.append(("End", end_text, max(hd, total - 2.0), total))
-    return _compose([(src, s, t) for s, t in segs], out, cfg, events, [hd], z0, frame)
+    return _compose([(src, s, t) for s, t in segs], out, cfg, events, [hd], z0, frame, shots)
 
 
 def _compose(segs: list[tuple[Path, float, float]], out: Path, cfg: dict, events: list, cuts: list[float],
-             z0: float | None, frame: dict | None = None) -> Path:
+             z0: float | None, frame: dict | None = None, shots: list[dict] | None = None) -> Path:
     """Общий монтаж из кусков (файл, с, по): кроп по лицам на размытом фоне, вспышка + whoosh на стыках cuts,
     на z0 — пуш-зум, тряска и «бум», надписи events, цвет, громкость."""
     e = cfg["edit"]
@@ -321,19 +351,24 @@ def _compose(segs: list[tuple[Path, float, float]], out: Path, cfg: dict, events
     cw, fixed_x = frame_crop(frame, cfg)
     fh, top = _geom(cfg, cw)
     ins, fc = [], []
-    for src, s, t in segs:
+    pieces = _pieces(segs, shots, frame)  # камера может меняться внутри отрезка (говорящий, эмоция, действие)
+    for src, s, t, _, _, _ in pieces:
         ins += ["-ss", f"{s:.3f}", "-t", f"{t - s:.3f}", "-i", str(src)]
-    for i, (src, s, t) in enumerate(segs):
+    for i, (src, s, t, fr, first, last) in enumerate(pieces):
         d = (t - s) / sp
-        x = f"{fixed_x:.0f}" if fixed_x is not None else _x_expr(track_x(src, s, t, cw), sp)
-        fc.append(f"[{i}:v]setpts=(PTS-STARTPTS)/{sp},fps=30,crop={cw}:{SRC_H}:x='{x}':y=0,split=2[a{i}][b{i}]")
+        pcw, px = frame_crop(fr, cfg)
+        pfh, ptop = _geom(cfg, pcw)
+        x = f"{px:.0f}" if px is not None else _x_expr(track_x(src, s, t, pcw), sp)
+        fc.append(f"[{i}:v]setpts=(PTS-STARTPTS)/{sp},fps=30,crop={pcw}:{SRC_H}:x='{x}':y=0,split=2[a{i}][b{i}]")
         fc.append(f"[a{i}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=28:6,"
                   f"eq=brightness=-0.18[bg{i}]")
-        fc.append(f"[b{i}]scale={W}:{fh}:flags=lanczos[fg{i}]")
-        fc.append(f"[bg{i}][fg{i}]overlay=0:{top},setsar=1[v{i}]")
-        fc.append(f"[{i}:a]atempo={sp},asetpts=PTS-STARTPTS,aformat=sample_rates=44100:channel_layouts=stereo,"
-                  f"afade=t=in:d=0.03,afade=t=out:st={max(d - 0.04, 0):.3f}:d=0.04[au{i}]")
-    n = len(segs)
+        fc.append(f"[b{i}]scale={W}:{pfh}:flags=lanczos[fg{i}]")
+        fc.append(f"[bg{i}][fg{i}]overlay=0:{ptop},setsar=1[v{i}]")
+        fades = (f",afade=t=in:d=0.03" if first else "") + \
+                (f",afade=t=out:st={max(d - 0.04, 0):.3f}:d=0.04" if last else "")
+        fc.append(f"[{i}:a]atempo={sp},asetpts=PTS-STARTPTS,aformat=sample_rates=44100:channel_layouts=stereo"
+                  f"{fades}[au{i}]")
+    n = len(pieces)
     fc.append("".join(f"[v{i}][au{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[vc][ac]")
     flash = "+".join(f"max(0,1-abs(t-{c:.3f})/0.12)" for c in cuts) or "0"
     fc.append(f"[vc]eq=brightness='min(1,({flash})*1.1)':eval=frame,"
