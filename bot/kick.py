@@ -12,6 +12,9 @@ from .media import FF
 from .util import Http, log
 
 API = "https://kick.com/api/v2/channels"
+WEB = "https://web.kick.com/api/v1/channels"
+_bases: dict[int, str] = {}  # id записи → адрес HLS (со страницы записи; запоминаем на весь запуск)
+_http: Http | None = None
 
 
 def _ts(s: str) -> datetime:
@@ -21,18 +24,36 @@ def _ts(s: str) -> datetime:
 
 def vods(http: Http, slug: str) -> list[dict]:
     """Записи стримов, новые первыми: {id, title, start (datetime), duration (с), base (адрес HLS без файла)}."""
+    global _http
+    _http = http
     r = http.get(f"{API}/{slug}/videos", headers={"Accept": "application/json"})
     r.raise_for_status()
+    items = r.json()
+    # 01.12.2026 Kick перестал отдавать адрес видео в списке (source = ""). Он есть на странице записи
+    # kick.com/<канал>/videos/<id> (og:video), а этот id — из нового списка web.kick.com (сверяем по началу эфира).
+    web: dict[str, str] = {}
+    if items and any(not v.get("source") for v in items):
+        try:
+            cid = next(int(v.get("channel_id") or 0) for v in items)
+            w = http.get(f"{WEB}/{cid}/videos", headers={"Accept": "application/json"})
+            for x in w.json().get("data") or []:
+                web[str(x.get("start_time", "")).replace("Z", "").replace("T", " ")[:19]] = x.get("id", "")
+        except Exception as e:
+            log(f"Kick: новый список записей не открылся: {type(e).__name__}: {e}")
     out = []
-    for v in r.json():
-        if v.get("is_live") or not v.get("source"):
+    for v in items:
+        if v.get("is_live"):
             continue  # идёт эфир — запись ещё не готова
         video = v.get("video") or {}
         if video.get("is_private") or video.get("status", "public") != "public":
             continue  # запись только для подписчиков — не трогаем
+        web_id = web.get(str(v.get("start_time", ""))[:19], "")
+        if not v.get("source") and not web_id and int(v["id"]) not in _bases:
+            continue  # адреса видео не найти
         out.append({"id": int(v["id"]), "channel_id": int(v.get("channel_id") or 0),
                     "title": v.get("session_title") or "", "start": _ts(v["start_time"]),
-                    "duration": (v.get("duration") or 0) / 1000, "base": v["source"].rsplit("/", 1)[0],
+                    "duration": (v.get("duration") or 0) / 1000, "slug": slug, "web_id": web_id,
+                    "base": v["source"].rsplit("/", 1)[0] if v.get("source") else _bases.get(int(v["id"]), ""),
                     "uuid": video.get("uuid", ""), "views": video.get("views", 0)})
     out.sort(key=lambda x: x["start"], reverse=True)
     return out
@@ -122,9 +143,26 @@ def chat_track(vod: dict, step: float = 15.0, workers: int = 8) -> tuple["np.nda
     return msgs, laugh
 
 
+def base(vod: dict) -> str:
+    """Адрес HLS записи. Если в списке его не было — со страницы записи (метатег og:video, как для превью ссылок)."""
+    if vod.get("base"):
+        return vod["base"]
+    if vod["id"] not in _bases:
+        if not vod.get("web_id") or _http is None:
+            raise PermissionError("Kick не отдал адрес записи")
+        r = _http.get(f"https://kick.com/{vod.get('slug', 'kalatay3')}/videos/{vod['web_id']}")
+        m = re.search(r'og:video" content="([^"]+?)/master\.m3u8', r.text) or \
+            re.search(r'recording_url\\*":\\*"([^"\\]+?)/master\.m3u8', r.text)
+        if not m:
+            raise PermissionError("на странице записи Kick нет адреса видео")
+        _bases[vod["id"]] = m.group(1)
+    vod["base"] = _bases[vod["id"]]
+    return vod["base"]
+
+
 def playlist(vod: dict, quality: str) -> str:
     """quality: 1080p60 / 720p60 / 480p30 / 360p30 / 160p30."""
-    return f"{vod['base']}/{quality}/playlist.m3u8"
+    return f"{base(vod)}/{quality}/playlist.m3u8"
 
 
 def cut(vod: dict, a: float, b: float, out: Path, quality: str = "1080p60") -> Path:

@@ -164,12 +164,20 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
     → (сколько сделано, все модели Gemini устали)."""
     key = str(vod["id"])
     st = state.vods.setdefault(key, {"title": vod["title"][:80], "next": 0, "sent": 0, "done": False})
-    per_vod = int(cfg["schedule"]["per_vod"])
+    per_vod = int(cfg["schedule"]["per_vod"]) + (4 if st.get("pass2") else 0)
     log(f"🎬 «{vod['title'][:70]}» ({vod['start']:%d.%m}, {vod['duration'] / 3600:.1f} ч) — уже сделано {st['sent']}")
     WORK.mkdir(exist_ok=True)
     OUT.mkdir(exist_ok=True)
     if "cands" not in st:
         st["cands"] = signals(vod, http, cfg)
+        state.save()
+    if st.get("more"):  # второй проход: ещё моменты поглубже (кроме уже просмотренных)
+        st.pop("more")
+        more = signals(vod, http, dict(cfg, moments=dict(cfg["moments"], max_candidates=25)))
+        gap = float(cfg["moments"]["min_gap"])
+        new = [c for c in more if all(abs(c["peak"] - o["peak"]) >= gap for o in st["cands"])]
+        st["cands"] = st["cands"] + new
+        log(f"   второй проход: +{len(new)} моментов")
         state.save()
     cands = st["cands"]
     made = 0
@@ -413,8 +421,14 @@ def run() -> int:
             try:
                 todo = [v for v in kick.vods(http, cfg["channel"]["slug"])
                         if not state.vods.get(str(v["id"]), {}).get("done")]
-                if not todo:
-                    log("все записи разобраны — жду новый стрим")
+                if not todo:  # все записи разобраны — второй проход: в каждой ещё моменты поглубже
+                    for v in kick.vods(http, cfg["channel"]["slug"]):
+                        st = state.vods.get(str(v["id"]))
+                        if st and st.get("done") and not st.get("pass2"):
+                            st.update(done=False, pass2=True, more=True)
+                            todo.append(v)
+                    log(f"все записи разобраны — второй проход по {len(todo)} записям" if todo
+                        else "все записи разобраны дважды — жду новый стрим")
                 tired = False
                 while left > 0 and not tired and time.monotonic() < deadline - 30 * 60:
                     made = 0
