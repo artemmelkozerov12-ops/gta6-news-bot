@@ -1076,7 +1076,7 @@
   },
   "139844635": {
    "title": "Синок мене кинув.(Евеліни як обично) короче науй псам",
-   "next": 15,
+   "next": 16,
    "sent": 3,
    "done": false,
    "cands": [
@@ -15126,8 +15126,7 @@
   "taste_dirty": false,
   "owe_m1": 1,
   "invite_hash": "97b29e7a037628e781f916cd085608a5f0257186907768af80611fcc0ee38403",
-  "taste_dirty_users": [],
-  "taste_fresh": true
+  "taste_dirty_users": []
  },
  "feedback": [
   {
