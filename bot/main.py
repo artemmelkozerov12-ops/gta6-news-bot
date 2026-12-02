@@ -330,7 +330,16 @@ def tick() -> None:
         while not telegram.inbox.empty():
             m = telegram.inbox.get()
             if "join" in m:  # кто-то открыл ссылку-приглашение
-                k = users.join(state, m["code"], m["join"], m["name"], cfg)
+                k = users.join(state, m["code"], m["join"], m["name"], cfg) if m["code"] else None
+                log(f"👋 подключение «{m['name']}»: " + (f"готово ({k})" if k else "неверная/старая ссылка или без неё"))
+                if not k:
+                    telegram.reply("Чтобы получать нарезки, нужна ссылка-приглашение от владельца бота. Попроси его "
+                                   "написать боту «пригласить» и прислать тебе новую ссылку — открой её и нажми Start.",
+                                   chat=m["join"])
+                    telegram.use(users.chats(state)[users.OWNER])
+                    telegram.message(f"🔔 <b>{m['name'] or 'Кто-то'}</b> нажал(а) Start, но не по действующей ссылке. "
+                                     f"Если это твоя девушка — напиши мне «пригласить» и перешли ей новую ссылку "
+                                     f"(именно ссылку: открыть и нажать Start).")
                 if k:
                     telegram.allowed = {v: u for u, v in users.chats(state).items() if v}
                     p = users.profile(state, cfg, k)
