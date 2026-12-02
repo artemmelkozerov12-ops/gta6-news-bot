@@ -149,7 +149,8 @@ class Brain:
         return self._ask(video, self.cfg["review_prompt"] + self._taste(), "Оцени этот ролик.", REVIEW)
 
     def _taste(self) -> str:
-        t = "\n".join(x for x in (str(self.cfg.get("taste_seed") or "").strip(),
+        seed = str(self.cfg.get("taste_seed") or "").strip() if self.cfg.get("_seed", True) else ""
+        t = "\n".join(x for x in (seed,
                                    str(self.cfg.get("_taste") or "").strip()) if x)
         return ("\n\nВКУС АВТОРА КАНАЛА — выведен из его оценок готовых роликов, учитывай ОБЯЗАТЕЛЬНО (то, что ему "
                 f"не нравится, — ok=false / низкая оценка):\n{t}") if t else ""

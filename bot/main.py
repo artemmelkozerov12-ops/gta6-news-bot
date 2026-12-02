@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
-from . import compile, deliver, edit, fix, kick, moments, taste, telegram, transcribe
+from . import compile, deliver, edit, fix, kick, moments, taste, telegram, transcribe, users
 from .brain import Brain
 from .media import loudness_track
 from .state import State
@@ -147,14 +147,10 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
     exact = transcribe.words(src, cfg, "exact", a=max(0.0, min(x for x, _ in segs) - 0.5),
                              b=max(y for _, y in segs) + 0.5)
     beeps = edit.bleeps(p, exact + edit.curse_words(d), cfg)
-    b = cfg["banners"]
-    files = {
-        "tiktok": edit.banner(main, ROOT / b["tiktok"], OUT / f"{base}_tiktok.mp4", cfg),
-        "instagram": edit.banner(main, ROOT / b["instagram"], OUT / f"{base}_instagram.mp4", cfg),
-        "youtube": edit.banner(main, ROOT / b["youtube"], OUT / f"{base}_youtube.mp4", cfg, beeps=beeps),
-    }
+    files = edit.versions(main, beeps, cfg, base, users.profile(state, cfg, deliver.FOR)["banner"])
     main.unlink(missing_ok=True)
-    recipe = {"type": "story", "vod": vod["id"], "a": c["a"], "b": c["b"], "caption": caption, "end_text": end_text,
+    recipe = {"type": "story", "to": deliver.FOR, "vod": vod["id"], "a": c["a"], "b": c["b"], "caption": caption,
+              "end_text": end_text,
               "prefix": "ЧАСТЬ 2: " if tag == "2" else "", "cand": {"source": c["source"], "signal": c["signal"]},
               "d": {k: v for k, v in d.items() if k != "beats"}}
     return {"files": files, "beeps": beeps, "a_abs": a_abs, "b_abs": b_abs, "text": text, "review": rv,
@@ -185,6 +181,9 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
     made = 0
     while st["next"] < len(cands) and made < quota and st["sent"] < per_vod:
         tick()  # между кусками: не пора ли утреннюю пачку, нет ли просьб о правке
+        if send:  # кому достанется ролик из этого куска: у кого больше не хватает (у каждого свой вкус)
+            deliver.FOR = users.target(state, cfg, deliver.morning(cfg), today(cfg)) or users.OWNER
+            cfg["_taste"], cfg["_seed"] = taste.prompt(state, deliver.FOR), deliver.FOR == users.OWNER
         c = cands[st["next"]]
         log(f"🔎 [{st['next'] + 1}/{len(cands)}] {telegram.hms(c['a'])}–{telegram.hms(c['b'])} ({c['signal']})")
         try:
@@ -228,7 +227,11 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
                     break
                 made += 1
                 st["sent"] += 1
-                state.daily[today(cfg)] = state.daily.get(today(cfg), 0) + 1
+                if deliver.FOR == users.OWNER:
+                    state.daily[today(cfg)] = state.daily.get(today(cfg), 0) + 1
+                else:
+                    dd = state.members[deliver.FOR].setdefault("daily", {})
+                    dd[today(cfg)] = dd.get(today(cfg), 0) + 1
                 state.remember(vod["id"], r["a_abs"], r["b_abs"], r["text"], d["caption"],
                                "series" if r.get("label") else "story")
                 log(f"   ✅ {'отправлено' if send else 'готово (в Telegram не шлю)'}: «{d['caption']}» "
@@ -254,6 +257,9 @@ def comp(http: Http, state: State, cfg: dict, send: bool, force: bool = False) -
         c.update(day=day, n=0)
     if not force and (c["n"] >= int(f["comp_per_day"]) or c.get("since", 0) < int(f["comp_every"])):
         return 0
+    if send and not force and users.need(state, cfg, users.OWNER, deliver.morning(cfg), day) <= 0:
+        return 0  # подборки (с баннером) — хозяину; ему уже хватает
+    deliver.FOR = users.OWNER
     vods = {v["id"]: v for v in kick.vods(http, cfg["channel"]["slug"])}
     for kind in (["core", "top"] if c.get("last_kind") == "top" else ["top", "core"]):
         r = compile.pick(state, vods, cfg, kind)
@@ -274,7 +280,7 @@ def comp(http: Http, state: State, cfg: dict, send: bool, force: bool = False) -
         return 0
     caps = compile.captions(title, sel, vods, res["beeps"], cfg)
     fl = res["files"]
-    recipe = {"type": "comp", "title": title, "sel": [dict(b) for b in sel]}
+    recipe = {"type": "comp", "to": users.OWNER, "title": title, "sel": [dict(b) for b in sel]}
     if not deliver.ship(state, cfg, fl, caps, title, recipe, send):
         return 0
     for b in sel:
@@ -317,29 +323,47 @@ def tick() -> None:
     if not CTX.get("send"):
         return
     state, cfg = CTX["state"], CTX["cfg"]
+    cur = deliver.FOR
     try:
         if deliver.due(state, cfg):
             deliver.deliver(state, cfg)
         while not telegram.inbox.empty():
             m = telegram.inbox.get()
+            if "join" in m:  # кто-то открыл ссылку-приглашение
+                k = users.join(state, m["code"], m["join"], m["name"], cfg)
+                if k:
+                    telegram.allowed = {v: u for u, v in users.chats(state).items() if v}
+                    p = users.profile(state, cfg, k)
+                    telegram.reply(f"👋 Привет! Я делаю нарезки со стримов Колотая. Каждое утро в 7:00 пришлю "
+                                   f"{p['per_day']} роликов (без баннера: версия для TikTok/Instagram и запиканная "
+                                   f"для YouTube). Под каждым — кнопки «Выложено», «✏️ Исправить», «👎 Плохо»: "
+                                   f"я учусь на твоих оценках. Нужны ролики сразу — напиши «пришли 3».", chat=m["join"])
+                    telegram.use(users.chats(state)[users.OWNER])
+                    telegram.message(f"✅ Подключил: <b>{m['name'] or k}</b> — {p['per_day']} роликов в день без "
+                                     f"баннера, ролики у вас разные.")
+                    push_state()
+                continue
+            user = m.get("user", users.OWNER)
+            telegram.use(users.chats(state).get(user, ""))
+            pk = lambda mid: users.pk(user, mid)
             if "link" in m:  # «✏️ Исправить»: ответ на вопрос бота = правка того же ролика
-                if str(m["to"]) in state.posts:
-                    state.posts[str(m["link"])] = state.posts[str(m["to"])]
+                if pk(m["to"]) in state.posts:
+                    state.posts[pk(m["link"])] = state.posts[pk(m["to"])]
                 continue
             if "bad" in m:  # «👎 Плохо»: ответ на вопрос «почему?» = отзыв об этом ролике
-                pid = state.posts.get(str(m["to"]))
+                pid = state.posts.get(pk(m["to"]))
                 if pid:
-                    state.bad_prompts[str(m["bad"])] = pid
+                    state.bad_prompts[pk(m["bad"])] = pid
                     taste.add(state, pid, "bad")  # даже если не напишет почему
                 continue
             if "liked" in m:  # «✅ Выложено» = понравилось
-                pid = state.posts.get(str(m["liked"]))
+                pid = state.posts.get(pk(m["liked"]))
                 if pid:
                     taste.add(state, pid, "good") if m["on"] else taste.remove(state, pid, "good")
                     if m["on"]:  # выложил — ролик из чата убираем (в базе вкуса он остаётся)
                         telegram.delete(state.recipes.get(pid, {}).get("ids", []) or [m["liked"]])
                 continue
-            pid = state.bad_prompts.pop(str(m.get("reply_to") or 0), None)
+            pid = state.bad_prompts.pop(pk(m.get("reply_to") or 0), None)
             if pid:  # комментарий к «плохо»: в базу, ролик (и вопрос с ответом) — из чата
                 taste.add(state, pid, "bad", m["text"])
                 telegram.delete(state.recipes.get(pid, {}).get("ids", []) + [m["reply_to"], m["id"], m.get("ack", 0)])
@@ -347,18 +371,19 @@ def tick() -> None:
                 fix.handle(m, state, cfg, CTX["brain"], CTX["http"])
             push_state()
         if taste.update(state, cfg, CTX["brain"]) or state.flags.pop("taste_fresh", False):
-            cfg["_taste"] = taste.prompt(state)
             push_state()
     except Exception as e:
         log(f"⚠️ tick: {type(e).__name__}: {e}")
+    finally:
+        deliver.FOR = cur
+        cfg["_taste"], cfg["_seed"] = taste.prompt(state, cur), cur == users.OWNER
+        telegram.use("")
 
 
 def left_today(state: State, cfg: dict) -> int:
     """Сколько ещё роликов делать: в утреннем режиме — до полной очереди на утро, иначе — до дневного лимита."""
-    n = int(cfg["schedule"]["clips_per_day"])
-    if deliver.morning(cfg):
-        return n - len(state.queue)
-    return n - state.daily.get(today(cfg), 0)
+    return sum(max(0, users.need(state, cfg, u, deliver.morning(cfg), today(cfg)))
+               for u in [users.OWNER] + list(state.members))
 
 
 def run() -> int:
@@ -394,7 +419,8 @@ def run() -> int:
             st.update(next=0, done=False, retry1=True)
 
     CTX.update(state=state, cfg=cfg, brain=brain, http=http, send=send)
-    cfg["_taste"] = taste.prompt(state)  # правила вкуса автора + его свежие «плохо» дословно → в подсказки Gemini
+    cfg["_taste"] = taste.prompt(state, users.OWNER)  # правила вкуса + свежие «плохо» дословно → в подсказки Gemini
+    telegram.allowed = {v: u for u, v in users.chats(state).items() if v}  # кому бот отвечает
     deliver.prune(state)
     if send:
         telegram.listen_buttons()  # кнопки «куда выложено» и правки ответом на ролик

@@ -459,6 +459,36 @@ def compilation(beats: list[tuple[Path, float, float]], title: str, out: Path, c
 
 
 # ---------- 3. баннер посередине ----------
+def versions(main: Path, beeps: list, cfg: dict, base: str, with_banner: bool = True) -> dict[str, Path]:
+    """Готовые версии ролика: с баннерами — TikTok / Instagram / YouTube (запикано); без баннера — одна чистая
+    (TikTok и Instagram) + YouTube (запикано)."""
+    b, out = cfg["banners"], ROOT / "out"
+    if with_banner:
+        return {"tiktok": banner(main, ROOT / b["tiktok"], out / f"{base}_tiktok.mp4", cfg),
+                "instagram": banner(main, ROOT / b["instagram"], out / f"{base}_instagram.mp4", cfg),
+                "youtube": banner(main, ROOT / b["youtube"], out / f"{base}_youtube.mp4", cfg, beeps=beeps)}
+    return {"tiktok": plain(main, out / f"{base}_clean.mp4", cfg),
+            "youtube": plain(main, out / f"{base}_clean_youtube.mp4", cfg, beeps=beeps)}
+
+
+def plain(main: Path, out: Path, cfg: dict, beeps: list | None = None) -> Path:
+    """Без баннера: то же видео (для YouTube — с пиком мата), ужатое под лимит Telegram."""
+    d = duration(main)
+    vk = max(1200, int(float(cfg["edit"].get("max_mb", 14)) * 8 * 1024 / d - 170))
+    af = "aformat=sample_rates=44100:channel_layouts=stereo"
+    fc = f"[0:a]{af}[aout]"
+    if beeps:
+        en = "+".join(f"between(t,{x:.3f},{y:.3f})" for x, y, _ in beeps)
+        fc = (f"[0:a]{af},volume='if({en},0,1)':eval=frame[am0];sine=f=1000:d={d + 1:.2f},volume=0.25,{af},"
+              f"volume='if({en},1,0)':eval=frame[sn];[am0][sn]amix=inputs=2:duration=first:normalize=0[aout]")
+    _run(["-i", str(main), "-filter_complex", fc, "-map", "0:v", "-map", "[aout]", "-c:v", "libx264", "-preset",
+          "fast", "-crf", str(cfg["edit"]["crf"]), "-maxrate", f"{vk}k", "-bufsize", f"{vk}k", "-r", "30",
+          "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-map_metadata", "-1",
+          str(out)], "без баннера")
+    log(f"   {out.name}: без баннера, {duration(out):.1f} с")
+    return out
+
+
 def banner(main: Path, banner_file: Path, out: Path, cfg: dict, beeps: list | None = None) -> Path:
     b = cfg["banners"]
     d = duration(main)

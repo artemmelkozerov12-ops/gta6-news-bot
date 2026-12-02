@@ -14,6 +14,7 @@ import time
 
 from .brain import Brain
 from .state import State
+from .users import OWNER
 from .util import log, utcnow
 
 TASTE = {"type": "object", "properties": {"rules": {"type": "string"}}, "required": ["rules"]}
@@ -38,21 +39,41 @@ def add(state: State, pid: str, verdict: str, comment: str = "") -> None:
     if not rec:
         return
     state.feedback = [f for f in state.feedback if f.get("pid") != pid]
+    who = rec.get("to", OWNER)
     state.feedback.append({"pid": pid, "verdict": verdict, "comment": comment[:300], "clip": card(rec),
-                           "ts": utcnow().isoformat()})
+                           "to": who, "ts": utcnow().isoformat()})
     state.feedback = state.feedback[-300:]
     state.flags["taste_dirty"] = True
+    state.flags.setdefault("taste_dirty_users", [])
+    if who not in state.flags["taste_dirty_users"]:
+        state.flags["taste_dirty_users"].append(who)
     state.flags["taste_fresh"] = True  # свежая жалоба — в подсказки сразу, не дожидаясь пересборки правил
     log(f"🧠 оценка: {'👍' if verdict == 'good' else '👎'} «{card(rec).get('hook') or card(rec).get('title')}»"
         + (f" — {comment[:80]}" if comment else ""))
 
 
-def prompt(state: State) -> str:
-    """Что добавить в подсказки Gemini: правила вкуса + последние «плохо» с комментариями автора дословно
-    (сжатые правила теряют детали — живые жалобы бот должен видеть сам)."""
-    bad = [f for f in state.feedback if f["verdict"] == "bad" and f.get("comment")][-12:]
-    good = [f for f in state.feedback if f["verdict"] == "good"][-8:]
-    parts = [state.taste] if state.taste else []
+def _mine(state: State, user: str) -> list[dict]:
+    return [f for f in state.feedback if f.get("to", OWNER) == user]
+
+
+def rules(state: State, user: str) -> str:
+    return state.taste if user == OWNER else state.members.get(user, {}).get("taste", "")
+
+
+def _set_rules(state: State, user: str, text: str) -> None:
+    if user == OWNER:
+        state.taste = text
+    elif user in state.members:
+        state.members[user]["taste"] = text
+
+
+def prompt(state: State, user: str = OWNER) -> str:
+    """Что добавить в подсказки Gemini: правила вкуса этого человека + его последние «плохо» с комментариями
+    дословно (сжатые правила теряют детали — живые жалобы бот должен видеть сам)."""
+    fb = _mine(state, user)
+    bad = [f for f in fb if f["verdict"] == "bad" and f.get("comment")][-12:]
+    good = [f for f in fb if f["verdict"] == "good"][-8:]
+    parts = [rules(state, user)] if rules(state, user) else []
     if bad:
         parts.append("Свежие ролики, которые автор назвал ПЛОХИМИ (не повторяй эти ошибки!):\n" + "\n".join(
             f"- «{f['clip'].get('hook') or f['clip'].get('title', '')}» — {f['comment']}" for f in bad))
@@ -72,23 +93,34 @@ def remove(state: State, pid: str, verdict: str) -> None:
 
 
 def update(state: State, cfg: dict, brain: Brain, force: bool = False) -> bool:
-    """Пересобрать правила вкуса, если были новые оценки (не чаще раза в 15 минут)."""
+    """Пересобрать правила вкуса тех, у кого были новые оценки (не чаще раза в 15 минут)."""
     global _last_update
     if not state.flags.get("taste_dirty") or (not force and time.monotonic() - _last_update < 900):
         return False
-    good = [f for f in state.feedback if f["verdict"] == "good"][-40:]
-    bad = [f for f in state.feedback if f["verdict"] == "bad"][-40:]
-    if not good and not bad:
-        return False
     _last_update = time.monotonic()
+    done = False
+    for user in list(state.flags.get("taste_dirty_users") or [OWNER]):
+        if _update_one(state, cfg, brain, user):
+            state.flags["taste_dirty_users"] = [u for u in state.flags.get("taste_dirty_users", []) if u != user]
+            done = True
+    if not state.flags.get("taste_dirty_users"):
+        state.flags["taste_dirty"] = False
+    return done
+
+
+def _update_one(state: State, cfg: dict, brain: Brain, who: str) -> bool:
+    fb = _mine(state, who)
+    good = [f for f in fb if f["verdict"] == "good"][-40:]
+    bad = [f for f in fb if f["verdict"] == "bad"][-40:]
+    if not good and not bad:
+        return True
     user = ("ПОНРАВИЛИСЬ (автор выложил):\n" + json.dumps([f["clip"] for f in good], ensure_ascii=False) +
             "\n\nНЕ ПОНРАВИЛИСЬ (автор нажал «плохо», в comment — почему):\n" +
             json.dumps([dict(f["clip"], comment=f["comment"]) for f in bad], ensure_ascii=False) +
-            f"\n\nПрошлые правила (уточни, не теряй важное):\n{state.taste or '(пока нет)'}")
+            f"\n\nПрошлые правила (уточни, не теряй важное):\n{rules(state, who) or '(пока нет)'}")
     r = brain.ask_text(cfg["taste_prompt"], user, TASTE)
     if not r or not str(r.get("rules", "")).strip():
         return False
-    state.taste = str(r["rules"]).strip()[:1500]
-    state.flags["taste_dirty"] = False
-    log(f"🧠 вкус обновлён ({len(good)} 👍 / {len(bad)} 👎):\n{state.taste}")
+    _set_rules(state, who, str(r["rules"]).strip()[:1500])
+    log(f"🧠 вкус «{who}» обновлён ({len(good)} 👍 / {len(bad)} 👎):\n{rules(state, who)}")
     return True

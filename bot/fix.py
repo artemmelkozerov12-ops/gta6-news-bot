@@ -10,7 +10,7 @@ import html
 import json
 import re
 
-from . import compile, deliver, edit, kick, telegram, transcribe
+from . import compile, deliver, edit, kick, telegram, transcribe, users
 from .brain import Brain
 from .state import State
 from .util import ROOT, Http, log
@@ -48,19 +48,28 @@ HELP = ("✏️ Чтобы поправить ролик, нажми под ни
 
 def handle(msg: dict, state: State, cfg: dict, brain: Brain, http: Http) -> None:
     """Одно сообщение пользователя из Telegram."""
-    pid = state.posts.get(str(msg.get("reply_to") or 0))
+    user = msg.get("user", users.OWNER)
+    pid = state.posts.get(users.pk(user, msg.get("reply_to") or 0))
+    if user == users.OWNER and not msg.get("reply_to") and re.match(r"^/?(пригласить|invite)", msg["text"].lower()):
+        code, bot = users.invite(state), telegram.me()
+        telegram.reply(f"🔗 Ссылка-приглашение (одноразовая): https://t.me/{bot}?start={code}\n\nПерешли её девушке: "
+                       f"она открывает, жмёт Start — и бот начнёт присылать ей "
+                       f"{cfg['formats'].get('guest_per_day', 5)} роликов в день без баннера (свои, не как у тебя).",
+                       msg["id"])
+        return
     want = re.search(r"(?:пришли|скинь|давай|ещ[её]|сейчас|кинь)\D{0,12}(\d{1,2})|^/now\s*(\d{1,2})", msg["text"].lower())
     if not msg.get("reply_to") and want:
         n = min(15, int(want.group(1) or want.group(2)))
-        sent = deliver.now_batch(state, cfg, n)
+        sent = deliver.now_batch(state, cfg, n, user=user)
         owe = n - sent
-        state.flags["owe"] = owe
+        state.flags["owe" if user == users.OWNER else f"owe_{user}"] = owe
+        telegram.use(users.chats(state).get(user, ""))
         telegram.reply(f"⚡ Отправил {sent} из готовых." + (f" Ещё {owe} доделаю и пришлю сразу, как будут готовы."
                                                            if owe > 0 else ""), msg["id"])
         return
     if not pid or pid not in state.recipes:
         why = "Не нашёл, к какому ролику это. " if msg.get("reply_to") else ""
-        telegram.reply(f"{why}{HELP}\n\n{deliver.status(state, cfg)}", msg["id"])
+        telegram.reply(f"{why}{HELP}\n\n{deliver.status(state, cfg, user)}", msg["id"])
         return
     rec = state.recipes[pid]
     log(f"✏️ правка: «{msg['text'][:80]}»")
@@ -72,6 +81,7 @@ def handle(msg: dict, state: State, cfg: dict, brain: Brain, http: Http) -> None
     if answer is None:
         answer = "⛔ Gemini сейчас упёрлась в лимиты — напиши эту просьбу ещё раз чуть позже."
     if answer.startswith("✅"):  # новая версия пришла (что сделано — в её подписи): старую и переписку убираем
+        telegram.use(users.chats(state).get(user, ""))
         telegram.delete(rec.get("ids", []) + [msg.get("reply_to", 0), msg["id"], msg.get("ack", 0)])
     else:
         telegram.reply(answer, msg["id"])
@@ -152,12 +162,8 @@ def story(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Ht
         extra = [("*", x["start"] - 0.1, x["end"] + 0.1) for x in (_span(y, dur) for y in e.get("extra_bleeps") or [])
                  if x]
         beeps = edit.bleeps(p, exact + edit.curse_words(d) + extra, cfg)
-        bn = cfg["banners"]
-        files = {
-            "tiktok": edit.banner(main, ROOT / bn["tiktok"], OUT / f"{base}_tiktok.mp4", cfg),
-            "instagram": edit.banner(main, ROOT / bn["instagram"], OUT / f"{base}_instagram.mp4", cfg),
-            "youtube": edit.banner(main, ROOT / bn["youtube"], OUT / f"{base}_youtube.mp4", cfg, beeps=beeps),
-        }
+        files = edit.versions(main, beeps, cfg, base,
+                              users.profile(state, cfg, rec.get("to", users.OWNER))["banner"])
         main.unlink(missing_ok=True)
         a_abs = rec["a"] + p["story"][0][0]
         note = html.escape(e.get("answer") or "")

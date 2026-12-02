@@ -1,0 +1,110 @@
+"""Кому бот делает ролики. Хозяин (TELEGRAM_ADMIN_ID) — 15 в день с баннерами. Приглашённые (state.members) —
+свой профиль: сколько в день, с баннером или без, свой вкус. Моменты у всех из одной копилки, но каждый момент
+достаётся только одному (антиповтор state.used общий) — ролики у всех разные.
+
+Подключение: хозяин пишет боту «пригласить» → одноразовая ссылка t.me/<бот>?start=<код>; человек открывает её и
+жмёт Start — бот запоминает его чат. state.json лежит в ПУБЛИЧНОМ репозитории, поэтому Telegram ID приглашённых
+хранится зашифрованным (ключ — из токена бота, он только в секретах), а код приглашения — только его хеш."""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import secrets
+
+from .state import State
+
+OWNER = "owner"
+
+
+def _key() -> bytes:
+    return hashlib.sha256(("kcb-members:" + os.environ.get("TELEGRAM_BOT_TOKEN", "")).encode()).digest()
+
+
+def _stream(n: int, nonce: bytes) -> bytes:
+    out, i = b"", 0
+    while len(out) < n:
+        out += hmac.new(_key(), nonce + i.to_bytes(4, "big"), hashlib.sha256).digest()
+        i += 1
+    return out[:n]
+
+
+def enc(chat_id: str) -> str:
+    nonce = secrets.token_bytes(8)
+    raw = str(chat_id).encode()
+    return (nonce + bytes(a ^ b for a, b in zip(raw, _stream(len(raw), nonce)))).hex()
+
+
+def dec(blob: str) -> str:
+    b = bytes.fromhex(blob)
+    nonce, raw = b[:8], b[8:]
+    return bytes(a ^ b for a, b in zip(raw, _stream(len(raw), nonce))).decode()
+
+
+def chats(state: State) -> dict[str, str]:
+    """ключ пользователя → id чата."""
+    out = {OWNER: os.environ.get("TELEGRAM_ADMIN_ID", "")}
+    for k, m in state.members.items():
+        try:
+            out[k] = dec(m["cid"])
+        except Exception:
+            pass
+    return out
+
+
+def profile(state: State, cfg: dict, user: str) -> dict:
+    """{per_day, banner, name}."""
+    if user == OWNER:
+        return {"per_day": int(cfg["schedule"]["clips_per_day"]), "banner": True, "name": "ты"}
+    m = state.members.get(user, {})
+    return {"per_day": int(m.get("per_day", 5)), "banner": bool(m.get("banner", False)), "name": m.get("name", user)}
+
+
+def pk(user: str, mid: int | str) -> str:
+    """Ключ сообщения в state.posts: у хозяина — просто id (как раньше), у остальных — «m1:id» (id в разных чатах
+    могут совпадать)."""
+    return str(mid) if user == OWNER else f"{user}:{mid}"
+
+
+def invite(state: State) -> str:
+    code = secrets.token_urlsafe(6).replace("-", "a").replace("_", "b")
+    state.flags["invite_hash"] = hashlib.sha256(code.encode()).hexdigest()
+    return code
+
+
+def join(state: State, code: str, chat_id: str, name: str, cfg: dict) -> str | None:
+    """Код верный → новый пользователь (без баннера, formats.guest_per_day в день). → его ключ или None."""
+    h = state.flags.get("invite_hash")
+    if not h or not hmac.compare_digest(h, hashlib.sha256(code.encode()).hexdigest()):
+        return None
+    state.flags.pop("invite_hash", None)  # ссылка одноразовая
+    for k, m in state.members.items():  # уже подключён — не дублируем
+        try:
+            if dec(m["cid"]) == str(chat_id):
+                return k
+        except Exception:
+            pass
+    k = f"m{len(state.members) + 1}"
+    state.members[k] = {"cid": enc(chat_id), "name": name[:30], "per_day": int(cfg["formats"].get("guest_per_day", 5)),
+                        "banner": False, "taste": "", "delivered": ""}
+    return k
+
+
+def need(state: State, cfg: dict, user: str, morning: bool, today: str) -> int:
+    """Сколько ещё роликов сделать этому пользователю (утренний режим — до полной очереди, иначе — за сегодня)."""
+    p = profile(state, cfg, user)
+    if morning:
+        return p["per_day"] - sum(1 for it in state.queue if it.get("to", OWNER) == user)
+    daily = state.daily.get(today, 0) if user == OWNER else state.members[user].get("daily", {}).get(today, 0)
+    return p["per_day"] - daily
+
+
+def target(state: State, cfg: dict, morning: bool, today: str) -> str | None:
+    """Кому следующий ролик: у кого больше доля недостающих (у хозяина приоритет при равенстве). None — всем хватит."""
+    best, best_r = None, 0.0
+    for u in [OWNER] + list(state.members):
+        n = need(state, cfg, u, morning, today)
+        r = n / max(1, profile(state, cfg, u)["per_day"])
+        if n > 0 and r > best_r + 1e-9:
+            best, best_r = u, r
+    return best

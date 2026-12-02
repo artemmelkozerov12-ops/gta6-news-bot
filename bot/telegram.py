@@ -22,8 +22,18 @@ def _api(method: str) -> str:
     return f"https://api.telegram.org/bot{os.environ['TELEGRAM_BOT_TOKEN']}/{method}"
 
 
+_to = ""  # чат, в который шлёт главный поток сейчас (пусто — хозяину)
+allowed: dict[str, str] = {}  # id чата → ключ пользователя (owner, m1…) — кому бот отвечает
+
+
+def use(chat_id: str) -> None:
+    """Дальше главный поток шлёт в этот чат (хозяину или приглашённому)."""
+    global _to
+    _to = str(chat_id or "")
+
+
 def _chat() -> str:
-    return os.environ["TELEGRAM_ADMIN_ID"]
+    return _to or os.environ["TELEGRAM_ADMIN_ID"]
 
 
 def message(text: str) -> None:
@@ -115,11 +125,13 @@ def _status(title: str, done: bool) -> str:
             f"(напишешь почему — удалю ролик и учту).")
 
 
-def delete(ids: list[int]) -> None:
+def delete(ids: list[int], chat: str = "") -> None:
     """Удалить сообщения из чата (Telegram разрешает боту в личке в течение 48 ч)."""
     for i in ids:
+        if not i:
+            continue
         try:
-            httpx.post(_api("deleteMessage"), data={"chat_id": _chat(), "message_id": i}, timeout=30)
+            httpx.post(_api("deleteMessage"), data={"chat_id": chat or _chat(), "message_id": i}, timeout=30)
         except Exception as e:
             log(f"Telegram deleteMessage: {type(e).__name__}: {e}")
 
@@ -143,9 +155,9 @@ def posted_buttons(title: str) -> int:
     return 0
 
 
-def reply(text: str, to: int = 0) -> int:
+def reply(text: str, to: int = 0, chat: str = "") -> int:
     """Короткий ответ на сообщение пользователя (никогда не роняет бота). → id ответа (0 — не ушёл)."""
-    data = {"chat_id": _chat(), "text": text, "parse_mode": "HTML", "disable_web_page_preview": "true"}
+    data = {"chat_id": chat or _chat(), "text": text, "parse_mode": "HTML", "disable_web_page_preview": "true"}
     if to:
         data["reply_parameters"] = json.dumps({"message_id": to, "allow_sending_without_reply": True})
     try:
@@ -169,10 +181,12 @@ def _on_press(q: dict) -> None:
     (ответ пользователя на этот вопрос главный поток сделает правкой этого ролика)."""
     msg, key = q.get("message") or {}, str(q.get("data", ""))
     note = "Это не твой бот 🙂"
-    if str((q.get("from") or {}).get("id")) == _chat() and msg:
+    user = allowed.get(str((q.get("from") or {}).get("id")))
+    cid = str((msg.get("chat") or {}).get("id", ""))
+    if user and msg:
         if key == "bad":
             r = httpx.post(_api("sendMessage"), data={
-                "chat_id": _chat(), "parse_mode": "HTML",
+                "chat_id": cid, "parse_mode": "HTML",
                 "text": "👎 Почему не нравится? Напиши <b>ответом на это сообщение</b> — например: «скучно, ни о чём», "
                         "«камера не туда», «хук не цепляет», «слишком длинно». Ролик удалю, а бот учтёт.",
                 "reply_parameters": json.dumps({"message_id": msg["message_id"], "allow_sending_without_reply": True}),
@@ -180,18 +194,18 @@ def _on_press(q: dict) -> None:
                 timeout=30)
             if r.status_code == 200:
                 _bad_asked.add(r.json()["result"]["message_id"])
-                inbox.put({"bad": r.json()["result"]["message_id"], "to": msg["message_id"]})
+                inbox.put({"bad": r.json()["result"]["message_id"], "to": msg["message_id"], "user": user})
             note = "Напиши, почему плохо"
         elif key == "fix":
             r = httpx.post(_api("sendMessage"), data={
-                "chat_id": _chat(), "parse_mode": "HTML",
+                "chat_id": cid, "parse_mode": "HTML",
                 "text": "✏️ Напиши <b>ответом на это сообщение</b>, что исправить в ролике. Например: «фокус на "
                         "монитор», «начни раньше», «поменяй хук на …», «запикай ещё …».",
                 "reply_parameters": json.dumps({"message_id": msg["message_id"], "allow_sending_without_reply": True}),
                 "reply_markup": json.dumps({"force_reply": True, "input_field_placeholder": "Что исправить?"})},
                 timeout=30)
             if r.status_code == 200:  # вопрос → тот же ролик, что и сообщение с кнопками
-                inbox.put({"link": r.json()["result"]["message_id"], "to": msg["message_id"]})
+                inbox.put({"link": r.json()["result"]["message_id"], "to": msg["message_id"], "user": user})
             note = "Напиши, что исправить"
         else:
             done = not any(b.get("text", "").startswith(ON)
@@ -200,7 +214,7 @@ def _on_press(q: dict) -> None:
                 "chat_id": msg["chat"]["id"], "message_id": msg["message_id"], "parse_mode": "HTML",
                 "text": _status(html.escape(_title_of(msg)), done), "reply_markup": json.dumps(_kb(done))}, timeout=30)
             note = "Выложено ✅" if done else "Отметку снял"
-            inbox.put({"liked": msg["message_id"], "on": done})  # «выложил» = понравилось → в базу вкуса
+            inbox.put({"liked": msg["message_id"], "on": done, "user": user})  # «выложил» = понравилось → в базу вкуса
     httpx.post(_api("answerCallbackQuery"), data={"callback_query_id": q["id"], "text": note}, timeout=30)
 
 
@@ -209,16 +223,23 @@ inbox: "queue.Queue[dict]" = queue.Queue()
 
 
 def _on_message(m: dict) -> None:
-    if str((m.get("from") or {}).get("id")) != _chat() or not m.get("text"):
+    if not m.get("text"):
+        return
+    uid, cid = str((m.get("from") or {}).get("id")), str((m.get("chat") or {}).get("id"))
+    user = allowed.get(uid)
+    if not user:  # чужой: единственное, что можно, — подключиться по ссылке-приглашению хозяина
+        if m["text"].startswith("/start ") and uid == cid:
+            inbox.put({"join": cid, "code": m["text"].split(" ", 1)[1].strip()[:40],
+                       "name": str((m.get("from") or {}).get("first_name", ""))[:30]})
         return
     to = (m.get("reply_to_message") or {}).get("message_id", 0)
     ack = 0
     if to in _bad_asked:
-        ack = reply("👎 Понял. Удаляю ролик и учту это в следующих.", m["message_id"])
+        ack = reply("👎 Понял. Удаляю ролик и учту это в следующих.", m["message_id"], cid)
     elif to:  # сразу отвечаем, что услышали: сама правка — когда главный поток освободится
         ack = reply("✏️ Принял, переделываю — пришлю новую версию минут через 5–15. Старую потом уберу.",
-                    m["message_id"])
-    inbox.put({"text": m["text"].strip(), "id": m["message_id"], "reply_to": to, "ack": ack})
+                    m["message_id"], cid)
+    inbox.put({"text": m["text"].strip(), "id": m["message_id"], "reply_to": to, "ack": ack, "user": user})
 
 
 def _poll() -> None:
@@ -246,6 +267,14 @@ def _poll() -> None:
         except Exception as e:
             log(f"Telegram getUpdates: {type(e).__name__}: {e}")
             time.sleep(15)
+
+
+def me() -> str:
+    """Имя бота (для ссылки-приглашения)."""
+    try:
+        return httpx.get(_api("getMe"), timeout=30).json()["result"]["username"]
+    except Exception:
+        return ""
 
 
 def listen_buttons() -> None:

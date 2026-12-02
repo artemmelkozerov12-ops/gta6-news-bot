@@ -16,11 +16,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import telegram
+from . import telegram, users
 from .state import State
 from .util import ROOT, log, push_state, utcnow
 
 TAG = "queue"
+FOR = users.OWNER  # кому делается текущий ролик (выбирает main.process)
 QDIR = ROOT / "work" / "queue"
 
 
@@ -52,14 +53,24 @@ def _ensure_release() -> bool:
 def register(state: State, ids: list[int], recipe: dict) -> None:
     """Запомнить, какие сообщения относятся к ролику (ответ на любое из них = правка этого ролика)."""
     pid = f"p{int(utcnow().timestamp() * 1000)}"
+    who = recipe.get("to", users.OWNER)
     state.recipes[pid] = dict(recipe, ts=utcnow().isoformat(), ids=[i for i in ids if i])
     for i in ids:
         if i:
-            state.posts[str(i)] = pid
+            state.posts[users.pk(who, i)] = pid
+
+
+def pairs(files: dict, caps: list[str]) -> list:
+    """Видео + подписи: 3 версии с баннером или 2 без (чистая для TikTok/Instagram + запиканная для YouTube)."""
+    if "instagram" in files:
+        return [(files["tiktok"], caps[0]), (files["instagram"], caps[1]), (files["youtube"], caps[2])]
+    return [(files["tiktok"], caps[0].replace("🎵 <b>TikTok</b>", "🎵 <b>TikTok / Instagram</b> (без баннера)")),
+            (files["youtube"], caps[-1])]
 
 
 def send_now(state: State, files: dict, caps: list[str], title: str, recipe: dict, label: str = "") -> bool:
-    ids = telegram.album([(files["tiktok"], caps[0]), (files["instagram"], caps[1]), (files["youtube"], caps[2])])
+    telegram.use(users.chats(state).get(recipe.get("to", users.OWNER), ""))
+    ids = telegram.album(pairs(files, caps))
     if not ids:
         telegram.message(f"⚠️ не смог отправить «{title[:60]}»: {telegram.last_error}")
         return False
@@ -73,14 +84,16 @@ def ship(state: State, cfg: dict, files: dict, caps: list[str], title: str, reci
     """Готовый ролик (3 версии) → в утреннюю очередь или сразу в Telegram. True — ролик не потерян."""
     if not send:
         return True
-    if state.flags.get("owe", 0) > 0:  # пользователь просил «пришли N», а готовых не хватило — шлём сразу
-        state.flags["owe"] -= 1
+    owe = "owe" if recipe.get("to", users.OWNER) == users.OWNER else f"owe_{recipe['to']}"
+    if state.flags.get(owe, 0) > 0:  # просили «пришли N», а готовых не хватило — шлём сразу
+        state.flags[owe] -= 1
         return send_now(state, files, caps, title, recipe, label)
     if morning(cfg) and _ensure_release():
         names = [f.name for f in files.values()]
         r = _gh("release", "upload", TAG, *[str(f) for f in files.values()], "--clobber")
         if r.returncode == 0:
             state.queue.append({"title": title, "label": label, "caps": caps, "files": names,
+                                "keys": list(files), "to": recipe.get("to", users.OWNER),
                                 "recipe": recipe, "ts": utcnow().isoformat()})
             log(f"   📥 в очередь на утро ({len(state.queue)} шт.)")
             return True
@@ -109,34 +122,50 @@ def _drop(state: State, it: dict) -> None:
     state.queue.remove(it)
 
 
-def now_batch(state: State, cfg: dict, n: int, rest: str = "keep") -> int:
-    """Прислать n лучших роликов из очереди прямо сейчас (не дожидаясь утра). rest="drop" — остальные выкинуть,
-    чтобы бот сделал их заново по новым правилам."""
+def now_batch(state: State, cfg: dict, n: int, rest: str = "keep", user: str = users.OWNER) -> int:
+    """Прислать n лучших роликов из очереди этого пользователя прямо сейчас (не дожидаясь утра).
+    rest="drop" — остальные его ролики выкинуть, чтобы бот сделал их заново по новым правилам."""
     score = lambda it: (it["recipe"].get("d") or {}).get("score", 6)
-    best = sorted(state.queue, key=score, reverse=True)[:n]
+    mine = [x for x in state.queue if x.get("to", users.OWNER) == user]
+    best = sorted(mine, key=score, reverse=True)[:n]
     if rest == "drop":
-        for it in [x for x in state.queue if x not in best]:
+        for it in [x for x in mine if x not in best]:
             _drop(state, it)
         log(f"   очередь: старые ролики выкинуты, переделаю к утру (осталось {len(state.queue)})")
     state.queue = best + [x for x in state.queue if x not in best]
-    return deliver(state, cfg, limit=n, header=f"⚡ <b>Ещё {len(best)} нарезки на сегодня</b> — лучшие из готовых.",
-                   mark=False)
+    return deliver(state, cfg, limit=len(best), header=f"⚡ <b>Ещё {len(best)} нарезки на сегодня</b> — лучшие из "
+                   f"готовых.", mark=False, only=user)
 
 
-def deliver(state: State, cfg: dict, limit: int = 0, header: str = "", mark: bool = True) -> int:
-    """Прислать очередь (или первые limit). mark — отметить, что утренняя пачка на сегодня прислана.
+def deliver(state: State, cfg: dict, limit: int = 0, header: str = "", mark: bool = True, only: str = "") -> int:
+    """Прислать очередь каждому (или одному only; первые limit). mark — утренняя пачка на сегодня прислана.
     → сколько роликов отправлено."""
     day = _now(cfg).strftime("%Y-%m-%d")
-    q = list(state.queue)[:limit] if limit else list(state.queue)
-    log(f"☀️ отправляю пачку: {len(q)} роликов")
+    sent = 0
+    for user in ([only] if only else [users.OWNER] + list(state.members)):
+        q = [it for it in state.queue if it.get("to", users.OWNER) == user]
+        q = q[:limit] if limit else q
+        telegram.use(users.chats(state).get(user, ""))
+        sent += _deliver_user(state, cfg, q, header, mark, user)
+    if mark and not state.queue:
+        state.delivered = day
+    telegram.use("")
+    state.save()
+    push_state()
+    return sent
+
+
+def _deliver_user(state: State, cfg: dict, q: list, header: str, mark: bool, user: str) -> int:
+    log(f"☀️ отправляю пачку ({users.profile(state, cfg, user)['name']}): {len(q)} роликов")
     if not q:
         if mark:
             telegram.message("☀️ Доброе утро! За ночь ни одного годного ролика не набралось — "
                              "пришлю, как только сделаю.")
-            state.delivered = day
         return 0
+    kinds = "3 версии: TikTok, Instagram, YouTube" if users.profile(state, cfg, user)["banner"] else \
+        "2 версии: для TikTok/Instagram и запиканная для YouTube"
     telegram.message(header or f"☀️ <b>Доброе утро!</b> Ролики на сегодня: <b>{len(q)}</b> "
-                     f"(каждый — 3 версии: TikTok, Instagram, YouTube). Выкладывай в течение дня и отмечай кнопками.")
+                     f"(каждый — {kinds}). Выкладывай в течение дня и отмечай кнопками.")
     QDIR.mkdir(parents=True, exist_ok=True)
     sent = 0
     for i, it in enumerate(q, 1):
@@ -144,7 +173,7 @@ def deliver(state: State, cfg: dict, limit: int = 0, header: str = "", mark: boo
             _gh("release", "download", TAG, "--pattern", name, "--dir", str(QDIR), "--clobber")
         paths = [QDIR / n for n in it["files"]]
         if all(p.exists() for p in paths):
-            files = dict(zip(("tiktok", "instagram", "youtube"), paths))
+            files = dict(zip(it.get("keys") or ("tiktok", "instagram", "youtube"), paths))
             caps = [f"🗓 <b>{i}/{len(q)}</b>\n{c}" for c in it["caps"]]
             if not send_now(state, files, caps, it["title"], it["recipe"], it.get("label", "")):
                 break  # Telegram не принял — оставим в очереди и попробуем позже
@@ -158,18 +187,15 @@ def deliver(state: State, cfg: dict, limit: int = 0, header: str = "", mark: boo
         state.queue.remove(it)
         state.save()
         push_state()
-    if mark and not state.queue:
-        state.delivered = day
-    state.save()
-    push_state()
     return sent
 
 
-def status(state: State, cfg: dict) -> str:
+def status(state: State, cfg: dict, user: str = users.OWNER) -> str:
     at = cfg["schedule"].get("deliver_at")
     if not at or not morning(cfg):
         return "Ролики присылаю сразу, как сделаю."
-    return f"В очереди на утро ({at}): <b>{len(state.queue)}</b> из {cfg['schedule']['clips_per_day']}."
+    n = sum(1 for it in state.queue if it.get("to", users.OWNER) == user)
+    return f"В очереди на утро ({at}): <b>{n}</b> из {users.profile(state, cfg, user)['per_day']}."
 
 
 def prune(state: State, days: int = 10) -> None:
