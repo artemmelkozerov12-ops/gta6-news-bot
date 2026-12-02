@@ -139,7 +139,7 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
                 rv.get("framing_ok", True) and rv.get("point", True) and rv.get("taste_ok", True) and \
                 rv["score"] >= s["min_review"]
         log(f"   👀 проверка зрителем: {rv['score']}/10, понятно={rv['clear']}, завязка={rv['has_setup']}, "
-            f"развязка={rv['has_punch']}, концовка={rv['ends_well']}, кадр={rv.get('framing_ok')}, суть={rv.get('point')}, вкус={rv.get('taste_ok')} — {rv['problem'][:90]}")
+            f"развязка={rv['has_punch']}, концовка={rv['ends_well']}, кадр={rv.get('framing_ok')}, суть={rv.get('point')}, вкус={rv.get('taste_ok')} | «{str(rv.get('retell', ''))[:80]}» — {rv['problem'][:90]}")
         if not ok:
             main.unlink(missing_ok=True)
             return None
@@ -433,6 +433,8 @@ def run() -> int:
             st.update(next=0, done=False, retry1=True)
 
     CTX.update(state=state, cfg=cfg, brain=brain, http=http, send=send)
+    if cfg["channel"].get("avoid_state_urls"):
+        log(f"чужие боты: {state.load_extern(cfg['channel']['avoid_state_urls'])} их моментов не беру")
     cfg["_taste"] = taste.prompt(state, users.OWNER)  # правила вкуса + свежие «плохо» дословно → в подсказки Gemini
     telegram.allowed = {v: u for u, v in users.chats(state).items() if v}  # кому бот отвечает
     deliver.prune(state)
@@ -440,6 +442,20 @@ def run() -> int:
         telegram.listen_buttons()  # кнопки «куда выложено» и правки ответом на ролик
     log("режим: " + (f"утренняя пачка в {s['deliver_at']} (в очереди {len(state.queue)})" if deliver.morning(cfg)
                      else "присылаю сразу"))
+    if send and state.members and not state.flags.get("drop_members_0312"):
+        # 03.12: бот снова только для хозяина — приглашённых убрать, их неотправленные ролики выкинуть (моменты
+        # освобождаются — достанутся хозяину)
+        state.flags["drop_members_0312"] = True
+        for it in [x for x in state.queue if x.get("to", users.OWNER) != users.OWNER]:
+            deliver._drop(state, it)
+        for k in list(state.members):
+            state.flags.pop(f"owe_{k}", None)
+        log(f"👋 убрал приглашённых: {', '.join(m.get('name', k) for k, m in state.members.items())}")
+        state.members.clear()
+        state.flags.pop("invite_hash", None)
+        telegram.allowed = {v: u for u, v in users.chats(state).items() if v}
+        state.save()
+        push_state()
     if send and deliver.morning(cfg):
         try:
             # 30.11: из утренней пачки годными оказались 3 из 15 (камера не туда) → 3 лучших из очереди — сразу,

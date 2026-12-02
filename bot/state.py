@@ -51,10 +51,24 @@ class State:
     def _bag(text: str) -> set[str]:
         return {w for w in re.findall(r"\w+", text.lower()) if len(w) > 2}
 
+    extern: list[dict] = []  # моменты, уже взятые ДРУГИМИ ботами на тех же стримах (channel.avoid_state_urls)
+
+    def load_extern(self, urls: list[str]) -> int:
+        """Подтянуть «уже использованные» моменты других ботов (их публичные state.json) — чтобы ролики не совпадали."""
+        import httpx
+        out = []
+        for url in urls or []:
+            try:
+                out += httpx.get(url, timeout=30, follow_redirects=True).json().get("used", [])
+            except Exception:
+                pass
+        State.extern = out
+        return len(out)
+
     def repeat(self, vod: int, a: float, b: float, text: str) -> str:
         """Почему это повтор ('' — не повтор)."""
         bag = self._bag(text)
-        for u in self.used:
+        for u in self.used + self.extern:
             if u["vod"] == vod:
                 inter = max(0.0, min(b, u["b"]) - max(a, u["a"]))
                 if inter > 0.2 * min(b - a, u["b"] - u["a"]):
@@ -69,7 +83,7 @@ class State:
 
     def taken(self, vod: int, a: float, b: float) -> bool:
         """Этот кусок уже был в каком-то ролике (история, серия или подборка)?"""
-        return any(u["vod"] == vod and min(b, u["b"]) - max(a, u["a"]) > 0 for u in self.used)
+        return any(u["vod"] == vod and min(b, u["b"]) - max(a, u["a"]) > 0 for u in self.used + self.extern)
 
     def remember(self, vod: int, a: float, b: float, text: str, title: str, kind: str = "story") -> None:
         self.used.append({"vod": vod, "a": round(a, 1), "b": round(b, 1), "words": text[:600], "title": title,

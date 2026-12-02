@@ -55,7 +55,8 @@ def chats(state: State) -> dict[str, str]:
 def profile(state: State, cfg: dict, user: str) -> dict:
     """{per_day, banner, name}."""
     if user == OWNER:
-        return {"per_day": int(cfg["schedule"]["clips_per_day"]), "banner": True, "name": "ты"}
+        return {"per_day": int(cfg["schedule"]["clips_per_day"]), "banner": bool(cfg["formats"].get("banner", True)),
+                "name": "ты"}
     m = state.members.get(user, {})
     return {"per_day": int(m.get("per_day", 5)), "banner": bool(m.get("banner", False)), "name": m.get("name", user)}
 

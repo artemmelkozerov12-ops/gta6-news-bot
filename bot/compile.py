@@ -83,11 +83,7 @@ def build(title: str, sel: list[dict], vods: dict, cfg: dict) -> dict:
     main = edit.compilation(parts, title, WORK / f"{base}_main.mp4", cfg, whats)
     beeps = edit.bleeps_parts(words, cfg)
     bn = cfg["banners"]
-    files = {
-        "tiktok": edit.banner(main, ROOT / bn["tiktok"], OUT / f"{base}_tiktok.mp4", cfg),
-        "instagram": edit.banner(main, ROOT / bn["instagram"], OUT / f"{base}_instagram.mp4", cfg),
-        "youtube": edit.banner(main, ROOT / bn["youtube"], OUT / f"{base}_youtube.mp4", cfg, beeps=beeps),
-    }
+    files = edit.versions(main, beeps, cfg, base, bool(cfg["formats"].get("banner", True)))
     main.unlink(missing_ok=True)
     for x in set(srcs):
         x.unlink(missing_ok=True)

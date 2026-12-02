@@ -26,11 +26,11 @@ EDIT = {
         "hook": _SPAN, "story": {"type": "array", "items": _SPAN}, "zoom_at": {"type": "number"},
         "tiktok_desc": {"type": "string"}, "youtube_title": {"type": "string"},
         "framing": {"type": "object", "properties": {
-            "mode": {"type": "string", "enum": ["faces", "point", "wide"]}, "x": {"type": "number"}},
+            "mode": {"type": "string", "enum": ["faces", "point", "wide", "close"]}, "x": {"type": "number"}},
             "required": ["mode", "x"]},
         "camera": {"type": "array", "items": {"type": "object", "properties": {
             "start": {"type": "number"}, "end": {"type": "number"},
-            "mode": {"type": "string", "enum": ["faces", "point", "wide"]}, "x": {"type": "number"}},
+            "mode": {"type": "string", "enum": ["faces", "point", "wide", "close"]}, "x": {"type": "number"}},
             "required": ["start", "end", "mode", "x"]}},
         "extra_bleeps": {"type": "array", "items": _SPAN}, "no_bleeps": {"type": "array", "items": {"type": "string"}},
         "title": {"type": "string"}, "drop": {"type": "array", "items": {"type": "integer"}},
@@ -142,7 +142,7 @@ def story(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Ht
             d["story"], d["setup_at"], d["punch_at"] = st, None, None  # границы задал пользователь
         if isinstance(e.get("zoom_at"), (int, float)) and 0 <= e["zoom_at"] < dur:
             d["zoom_at"] = float(e["zoom_at"])
-        if isinstance(e.get("framing"), dict) and e["framing"].get("mode") in ("faces", "point", "wide"):
+        if isinstance(e.get("framing"), dict) and e["framing"].get("mode") in ("faces", "point", "wide", "close"):
             d["framing"] = e["framing"]
         if isinstance(e.get("camera"), list) and e["camera"]:
             d["camera"] = e["camera"]

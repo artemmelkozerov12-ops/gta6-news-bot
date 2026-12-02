@@ -35,28 +35,29 @@ SCHEMA = {
             "start": {"type": "number"}, "end": {"type": "number"}, "who": {"type": "string"},
             "what": {"type": "string"}, "power": {"type": "integer"}},
             "required": ["start", "end", "who", "what", "power"]}},
+        "gist": {"type": "string"},
         "camera": {"type": "array", "items": {"type": "object", "properties": {
             "start": {"type": "number"}, "end": {"type": "number"},
-            "mode": {"type": "string", "enum": ["faces", "point", "wide"]}, "x": {"type": "number"}},
+            "mode": {"type": "string", "enum": ["faces", "point", "wide", "close"]}, "x": {"type": "number"}},
             "required": ["start", "end", "mode", "x"]}},
         "framing": {"type": "object", "properties": {
-            "mode": {"type": "string", "enum": ["faces", "point", "wide"]}, "x": {"type": "number"}},
+            "mode": {"type": "string", "enum": ["faces", "point", "wide", "close"]}, "x": {"type": "number"}},
             "required": ["mode", "x"]},
         "curses": {"type": "array", "items": {"type": "object", "properties": {
             "start": {"type": "number"}, "end": {"type": "number"}, "word": {"type": "string"}},
             "required": ["start", "end", "word"]}},
     },
     "required": ["ok", "score", "why", "story", "hook", "zoom_at", "setup_at", "punch_at", "caption", "hooks_alt",
-                 "tiktok_desc", "youtube_title", "series", "split_at", "names", "beats", "curses", "framing", "camera"],
+                 "tiktok_desc", "youtube_title", "series", "split_at", "names", "beats", "curses", "framing", "camera", "gist"],
 }
 
 REVIEW = {
     "type": "object",
     "properties": {"clear": {"type": "boolean"}, "has_setup": {"type": "boolean"}, "has_punch": {"type": "boolean"},
                    "ends_well": {"type": "boolean"}, "framing_ok": {"type": "boolean"}, "point": {"type": "boolean"},
-                   "taste_ok": {"type": "boolean"},
+                   "taste_ok": {"type": "boolean"}, "retell": {"type": "string"},
                    "score": {"type": "integer"}, "problem": {"type": "string"}},
-    "required": ["clear", "has_setup", "has_punch", "ends_well", "framing_ok", "point", "taste_ok", "score",
+    "required": ["clear", "has_setup", "has_punch", "ends_well", "framing_ok", "point", "taste_ok", "retell", "score",
                  "problem"],
 }
 

@@ -264,9 +264,10 @@ def frame_crop(frame: dict | None, cfg: dict) -> tuple[int, float | None]:
     point — неподвижно на месте действия x (0 — левый край кадра, 1 — правый: монитор, руки, телефон);
     wide — шире (wide_w), чтобы было видно всё действие. → (ширина кропа, x кропа или None = следить за лицами)."""
     e = cfg["edit"]
-    mode = (frame or {}).get("mode", "faces")
-    cw = int(e.get("wide_w", 1440)) if mode == "wide" else int(e["crop_w"])
-    if mode in ("wide", "point"):
+    mode = (frame or {}).get("mode") or e.get("default_mode", "faces")
+    # close — крупно на человека в момент действия/угара (вертикаль 9:16 целиком на него)
+    cw = {"wide": int(e.get("wide_w", 1440)), "close": int(e.get("close_w", 608))}.get(mode, int(e["crop_w"]))
+    if mode in ("wide", "point", "close"):
         try:
             fx = min(1.0, max(0.0, float((frame or {}).get("x", 0.5))))
         except (TypeError, ValueError):
@@ -283,7 +284,7 @@ def shots_of(d: dict, dur: float) -> list[dict]:
             a, b, mode = float(x["start"]), float(x["end"]), str(x["mode"])
         except (KeyError, TypeError, ValueError):
             continue
-        if mode in ("faces", "point", "wide") and 0 <= a < b <= dur + 0.5 and b - a >= 0.8:
+        if mode in ("faces", "point", "wide", "close") and 0 <= a < b <= dur + 0.5 and b - a >= 0.8:
             out.append({"start": a, "end": b, "mode": mode, "x": x.get("x", 0.5)})
     return sorted(out, key=lambda s: s["start"])
 
