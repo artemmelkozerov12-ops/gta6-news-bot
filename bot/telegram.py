@@ -7,6 +7,7 @@ import html
 import json
 import os
 import queue
+import re
 import threading
 import time
 from pathlib import Path
@@ -228,7 +229,11 @@ def _on_message(m: dict) -> None:
     uid, cid = str((m.get("from") or {}).get("id")), str((m.get("chat") or {}).get("id"))
     user = allowed.get(uid)
     if not user:  # чужой: единственное, что можно, — подключиться по ссылке-приглашению хозяина
-        if m["text"].startswith("/start") and uid == cid:
+        if uid == cid and re.fullmatch(r"[A-Za-z0-9]{6,12}", m["text"].strip()):  # код приглашения вручную
+            log("Telegram: кто-то прислал код приглашения")
+            inbox.put({"join": cid, "code": m["text"].strip(),
+                       "name": str((m.get("from") or {}).get("first_name", ""))[:30]})
+        elif m["text"].startswith("/start") and uid == cid:
             parts = m["text"].split(" ", 1)
             log(f"Telegram: кто-то нажал Start ({'с кодом' if len(parts) > 1 else 'без кода'})")
             inbox.put({"join": cid, "code": parts[1].strip()[:40] if len(parts) > 1 else "",
