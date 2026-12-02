@@ -343,6 +343,7 @@ def tick() -> None:
                     telegram.use(users.chats(state)[users.OWNER])
                     telegram.message(f"✅ Подключил: <b>{m['name'] or k}</b> — {p['per_day']} роликов в день без "
                                      f"баннера, ролики у вас разные. Первые {p['per_day']} делаю ей прямо сейчас.")
+                    state.save()  # сразу в файл: перезапуск не потеряет подключение
                     push_state()
                 continue
             user = m.get("user", users.OWNER)
@@ -371,8 +372,10 @@ def tick() -> None:
                 telegram.delete(state.recipes.get(pid, {}).get("ids", []) + [m["reply_to"], m["id"], m.get("ack", 0)])
             else:
                 fix.handle(m, state, cfg, CTX["brain"], CTX["http"])
+            state.save()
             push_state()
         if taste.update(state, cfg, CTX["brain"]) or state.flags.pop("taste_fresh", False):
+            state.save()
             push_state()
     except Exception as e:
         log(f"⚠️ tick: {type(e).__name__}: {e}")
