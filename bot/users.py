@@ -101,6 +101,9 @@ def need(state: State, cfg: dict, user: str, morning: bool, today: str) -> int:
 
 def target(state: State, cfg: dict, morning: bool, today: str) -> str | None:
     """Кому следующий ролик: у кого больше доля недостающих (у хозяина приоритет при равенстве). None — всем хватит."""
+    for u in list(state.members):  # кто только подключился и ждёт первые ролики «сразу» — ему вне очереди
+        if state.flags.get(f"owe_{u}", 0) > 0:
+            return u
     best, best_r = None, 0.0
     for u in [OWNER] + list(state.members):
         n = need(state, cfg, u, morning, today)

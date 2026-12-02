@@ -334,13 +334,15 @@ def tick() -> None:
                 if k:
                     telegram.allowed = {v: u for u, v in users.chats(state).items() if v}
                     p = users.profile(state, cfg, k)
-                    telegram.reply(f"👋 Привет! Я делаю нарезки со стримов Колотая. Каждое утро в 7:00 пришлю "
-                                   f"{p['per_day']} роликов (без баннера: версия для TikTok/Instagram и запиканная "
-                                   f"для YouTube). Под каждым — кнопки «Выложено», «✏️ Исправить», «👎 Плохо»: "
-                                   f"я учусь на твоих оценках. Нужны ролики сразу — напиши «пришли 3».", chat=m["join"])
+                    state.flags[f"owe_{k}"] = p["per_day"]  # первые ролики — сразу, не дожидаясь утра
+                    telegram.reply(f"👋 Привет! Я делаю нарезки со стримов Колотая. Первые {p['per_day']} роликов "
+                                   f"начну присылать прямо сейчас — по одному, как будут готовы (примерно 15–30 минут "
+                                   f"на ролик). Дальше — каждое утро в 7:00 по {p['per_day']} (без баннера: версия для "
+                                   f"TikTok/Instagram и запиканная для YouTube). Под каждым — кнопки «Выложено», "
+                                   f"«✏️ Исправить», «👎 Плохо»: я учусь на твоих оценках.", chat=m["join"])
                     telegram.use(users.chats(state)[users.OWNER])
                     telegram.message(f"✅ Подключил: <b>{m['name'] or k}</b> — {p['per_day']} роликов в день без "
-                                     f"баннера, ролики у вас разные.")
+                                     f"баннера, ролики у вас разные. Первые {p['per_day']} делаю ей прямо сейчас.")
                     push_state()
                 continue
             user = m.get("user", users.OWNER)
