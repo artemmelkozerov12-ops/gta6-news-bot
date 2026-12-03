@@ -36,6 +36,7 @@ SCHEMA = {
             "what": {"type": "string"}, "power": {"type": "integer"}},
             "required": ["start", "end", "who", "what", "power"]}},
         "gist": {"type": "string"},
+        "layout": {"type": "string", "enum": ["room", "screen"]},
         "camera": {"type": "array", "items": {"type": "object", "properties": {
             "start": {"type": "number"}, "end": {"type": "number"},
             "mode": {"type": "string", "enum": ["faces", "point", "wide", "close"]}, "x": {"type": "number"}},
@@ -48,7 +49,7 @@ SCHEMA = {
             "required": ["start", "end", "word"]}},
     },
     "required": ["ok", "score", "why", "story", "hook", "zoom_at", "setup_at", "punch_at", "caption", "hooks_alt",
-                 "tiktok_desc", "youtube_title", "series", "split_at", "names", "beats", "curses", "framing", "camera", "gist"],
+                 "tiktok_desc", "youtube_title", "series", "split_at", "names", "beats", "curses", "framing", "camera", "gist", "layout"],
 }
 
 REVIEW = {

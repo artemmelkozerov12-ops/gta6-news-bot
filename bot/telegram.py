@@ -301,7 +301,7 @@ def captions(d: dict, cand: dict, vod: dict, beeps: list, start_abs: float, cfg:
             f"🎯 {e(cand['source'])}: {e(cand['signal'])}\n"
             f"🕒 в записи {hms(start_abs)} · «{e(vod['title'][:60])}»")
     tiktok = (f"🎵 <b>TikTok</b>\n<code>{e(d['tiktok_desc'])}</code>\n\n"
-              f"🪝 Хук: <b>{e(d['caption'])}</b>\nДругие варианты хука:\n{alt}\n\n{info}")
+              f"🪝 Хук: <b>{e(d['caption'].replace('*', ''))}</b>\nДругие варианты хука:\n{alt}\n\n{info}")
     insta = f"📸 <b>Instagram Reels</b>\n<code>{e(d['tiktok_desc'])}</code>"
     pik = ", ".join(f"{hms(a)[2:]} «{e(w)}»" for a, _, w in beeps[:12]) or "мата не нашёл"
     yt = (f"▶️ <b>YouTube Shorts</b> (запикано)\n<code>{e(d['youtube_title'])}</code>\n\n"

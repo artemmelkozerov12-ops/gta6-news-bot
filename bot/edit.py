@@ -215,6 +215,33 @@ def _esc(p: Path) -> str:
 POP = "{\\fad(100,0)\\t(0,220,\\fscx110\\fscy110)\\t(220,450,\\fscx100\\fscy100)}"  # надпись «выпрыгивает»
 
 
+SUBPOP = r"{\fscx118\fscy118\t(0,90,\fscx100\fscy100)}"  # слово чуть «выпрыгивает» в момент, когда его говорят
+
+
+def subtitle_events(p: dict, words: list, cfg: dict) -> list[tuple[str, str, float, float]]:
+    """Слова (Whisper, время куска) → субтитры по одному слову на таймлайне готового ролика. Мат — со звёздочками."""
+    sp = float(cfg["edit"]["speed"])
+    rx = re.compile(cfg["profanity"])
+    anywhere = re.compile(cfg["profanity_any"]) if cfg.get("profanity_any") else None
+    out, off = [], 0.0
+    for a, b in _segments(p):
+        seg = []
+        for w, ws, we in words:
+            if a - 0.05 <= ws < b:
+                clean = re.sub(r"[^\w*-]", "", w).upper()
+                if not clean:
+                    continue
+                low = clean.lower()
+                if rx.match(low) or (anywhere and anywhere.search(low)) or "*" in low:
+                    clean = clean[0] + "*" * max(2, len(clean) - 2) + clean[-1] if len(clean) > 2 else clean[0] + "*"
+                seg.append((clean, off + (ws - a) / sp, off + (min(we, b) - a) / sp))
+        for i, (txt, s, e) in enumerate(seg):
+            nxt = seg[i + 1][1] if i + 1 < len(seg) else e + 0.35
+            out.append(("Sub", txt, s, max(s + 0.18, min(nxt, e + 0.45))))
+        off += (b - a) / sp
+    return out
+
+
 def _ass(path: Path, events: list[tuple[str, str, float, float]], cfg: dict, low: int = 230) -> None:
     """events: [(стиль, текст, с, по)]. Стили: Hook — мем-подпись сверху; Num — номер в подборке; Name — имя
     человека (плашка внизу картинки); End — «продолжение» внизу. low — отступ снизу до низа картинки с людьми."""
@@ -232,10 +259,19 @@ def _ass(path: Path, events: list[tuple[str, str, float, float]], cfg: dict, low
         f"{low + 20},1",
         f"Style: What,{f},62,&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,0,0,0,0,100,100,0,0,1,7,3,2,70,70,215,1",
         f"Style: End,{f},64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,0,0,0,0,100,100,0,0,1,7,3,2,60,60,70,1",
+        # субтитры под голос (стиль @spengh3): слово капсом, белое, толстая чёрная обводка + тень, ниже середины
+        f"Style: Sub,{f},{e.get('sub_size', 76)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,1,0,1,"
+        f"8,4,2,40,40,{e.get('sub_margin', 690)},1",
+        # заголовок-суть: белый, ключевые слова (*так*) — жёлтые
+        f"Style: Title,{f},{e.get('title_size', 70)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,0,0,0,0,100,100,0,0,"
+        f"1,8,4,8,50,50,90,1",
         "[Events]", "Format: Layer,Start,End,Style,Effect,Text"]
     for style, text, a, b in events:
         text = text.replace("\n", "\\N")
-        lines.append(f"Dialogue: 0,{ts(a)},{ts(b)},{style},,{POP}{text}")
+        if style == "Title":  # *ключевые слова* → жёлтым
+            text = re.sub(r"\*([^*]+)\*", lambda m: "{\\c&H0000E6FF&}" + m.group(1) + "{\\c&H00FFFFFF&}", text)
+        pop = SUBPOP if style == "Sub" else POP
+        lines.append(f"Dialogue: 0,{ts(a)},{ts(b)},{style},,{pop}{text}")
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
@@ -306,14 +342,23 @@ def _pieces(segs: list[tuple[Path, float, float]], shots: list[dict] | None, fra
     return out
 
 
+def split_top(cfg: dict) -> int:
+    """Высота верхней половины в «камера + экран» (окошко камеры стрима, растянутое на ширину кадра)."""
+    bx, by, bw, bh = cfg["edit"].get("cam_box", [0, 0, 625, 351])
+    return round(W * bh / bw / 2) * 2
+
+
 def _geom(cfg: dict, cw: int | None = None) -> tuple[int, int]:
     fh = round(SRC_H * W / int(cw or cfg["edit"]["crop_w"]) / 2) * 2  # высота картинки после кропа (810 → 1440)
+    if fh >= H - 80:  # крупно (9:16) — картинка на весь кадр, без полос
+        return fh, max(0, (H - fh) // 2)
     top = max(0, (H - fh) // 2 + 40)                            # чуть ниже центра: сверху место под мем-подпись
     return fh, top
 
 
 def render(src: Path, p: dict, caption: str, out: Path, cfg: dict, end_text: str = "",
-           names: bool = False, frame: dict | None = None, shots: list[dict] | None = None) -> Path:
+           names: bool = False, frame: dict | None = None, shots: list[dict] | None = None,
+           words: list | None = None) -> Path:
     """История: хук (с мем-подписью) → вспышка + whoosh → история; на панчлайне зум + «бум» + тряска.
     end_text — надпись в последние 2 с («ПРОДОЛЖЕНИЕ — ЧАСТЬ 2»); names — плашки с именами (проба)."""
     sp = float(cfg["edit"]["speed"])
@@ -325,7 +370,18 @@ def render(src: Path, p: dict, caption: str, out: Path, cfg: dict, end_text: str
     z0 = tm(p["zoom_src"]) if p.get("zoom_src") else None
     if z0 is not None and not (hd + 0.3 <= z0 <= total - 0.8):
         z0 = None
-    events = [("Hook", caption, 0.0, hd)]
+    split = (frame or {}).get("mode") == "split"
+    if cfg["edit"].get("title_style"):  # заголовок-суть: белый, ключевые слова жёлтым (*так*); при «камера+экран» — на стыке
+        cap = caption if "*" in caption else caption
+        pos = "{\\an5\\pos(%d,%d)}" % (W // 2, split_top(cfg)) if split else ""
+        events = [("Title", pos + cap, 0.0, max(hd, float(cfg["edit"].get("title_secs", 2.5))))]
+    else:
+        events = [("Hook", caption.replace("*", ""), 0.0, hd)]
+    if words and cfg["edit"].get("subtitles"):
+        subs = subtitle_events(p, words, cfg)
+        if split:  # в «камера+экран» субтитры чуть ниже стыка
+            subs = [(s, "{\\an5\\pos(%d,%d)}" % (W // 2, split_top(cfg) + 150) + t, a, b) for s, t, a, b in subs]
+        events += subs
     if names:
         seen = set()
         for name, at in p.get("names", []):
@@ -357,14 +413,28 @@ def _compose(segs: list[tuple[Path, float, float]], out: Path, cfg: dict, events
         ins += ["-ss", f"{s:.3f}", "-t", f"{t - s:.3f}", "-i", str(src)]
     for i, (src, s, t, fr, first, last) in enumerate(pieces):
         d = (t - s) / sp
-        pcw, px = frame_crop(fr, cfg)
-        pfh, ptop = _geom(cfg, pcw)
-        x = f"{px:.0f}" if px is not None else _x_expr(track_x(src, s, t, pcw), sp)
-        fc.append(f"[{i}:v]setpts=(PTS-STARTPTS)/{sp},fps=30,crop={pcw}:{SRC_H}:x='{x}':y=0,split=2[a{i}][b{i}]")
-        fc.append(f"[a{i}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=28:6,"
-                  f"eq=brightness=-0.18[bg{i}]")
-        fc.append(f"[b{i}]scale={W}:{pfh}:flags=lanczos[fg{i}]")
-        fc.append(f"[bg{i}][fg{i}]overlay=0:{ptop},setsar=1[v{i}]")
+        if (fr or {}).get("mode") == "split":  # «камера + экран»: сверху окошко камеры стрима, снизу сам экран
+            bx, by, bw, bh = cfg["edit"].get("cam_box", [0, 0, 625, 351])
+            th = split_top(cfg)
+            sw = round(SRC_H * W / (H - th) / 2) * 2
+            try:
+                fx = float(fr.get("x", 0.66))
+            except (TypeError, ValueError):
+                fx = 0.66
+            sx = int(min(max(bx + bw, fx * SRC_W - sw / 2), SRC_W - sw))
+            fc.append(f"[{i}:v]setpts=(PTS-STARTPTS)/{sp},fps=30,split=2[c{i}][s{i}]")
+            fc.append(f"[c{i}]crop={bw}:{bh}:{bx}:{by},scale={W}:{th}:flags=lanczos[ct{i}]")
+            fc.append(f"[s{i}]crop={sw}:{SRC_H}:{sx}:0,scale={W}:{H - th}:flags=lanczos[sb{i}]")
+            fc.append(f"[ct{i}][sb{i}]vstack,setsar=1[v{i}]")
+        else:
+            pcw, px = frame_crop(fr, cfg)
+            pfh, ptop = _geom(cfg, pcw)
+            x = f"{px:.0f}" if px is not None else _x_expr(track_x(src, s, t, pcw), sp)
+            fc.append(f"[{i}:v]setpts=(PTS-STARTPTS)/{sp},fps=30,crop={pcw}:{SRC_H}:x='{x}':y=0,split=2[a{i}][b{i}]")
+            fc.append(f"[a{i}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=28:6,"
+                      f"eq=brightness=-0.18[bg{i}]")
+            fc.append(f"[b{i}]scale={W}:{pfh}:flags=lanczos[fg{i}]")
+            fc.append(f"[bg{i}][fg{i}]overlay=0:{ptop},setsar=1[v{i}]")
         fades = (f",afade=t=in:d=0.03" if first else "") + \
                 (f",afade=t=out:st={max(d - 0.04, 0):.3f}:d=0.04" if last else "")
         fc.append(f"[{i}:a]atempo={sp},asetpts=PTS-STARTPTS,aformat=sample_rates=44100:channel_layouts=stereo"

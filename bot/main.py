@@ -119,9 +119,16 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
         log(f"   ⏭ повтор: {why}")
         return None
     base = f"{vod['start']:%m%d}_{int(c['a'])}{'_p' + tag if tag else ''}"
+    # точные слова (Whisper medium) — и для субтитров под голос, и для пика мата
+    exact = transcribe.words(src, cfg, "exact", a=max(0.0, min(x for x, _ in segs) - 0.5),
+                             b=max(y for _, y in segs) + 0.5)
+    frame = d.get("framing")
+    if cfg["edit"].get("split") and d.get("layout") == "screen":  # на стриме экран + окошко камеры → «камера + экран»
+        frame = {"mode": "split", "x": (frame or {}).get("x", 0.66)}
     main = edit.render(src, p, caption, WORK / f"{base}_main.mp4", cfg, end_text=end_text,
-                       names=bool(cfg["formats"].get("names")), frame=d.get("framing"),
-                       shots=edit.shots_of(d, edit.duration(src)))
+                       names=bool(cfg["formats"].get("names")), frame=frame,
+                       shots=None if (frame or {}).get("mode") == "split" else edit.shots_of(d, edit.duration(src)),
+                       words=exact)
     rv = None
     if check != "none":  # проверка: понятно ли без контекста, есть ли завязка и развязка
         prx = edit.proxy(main, WORK / f"{base}_main_360.mp4")
@@ -144,8 +151,6 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
             main.unlink(missing_ok=True)
             return None
     # пик мата — точным Whisper и только по кускам, что вошли в ролик
-    exact = transcribe.words(src, cfg, "exact", a=max(0.0, min(x for x, _ in segs) - 0.5),
-                             b=max(y for _, y in segs) + 0.5)
     beeps = edit.bleeps(p, exact + edit.curse_words(d), cfg)
     files = edit.versions(main, beeps, cfg, base, users.profile(state, cfg, deliver.FOR)["banner"])
     main.unlink(missing_ok=True)
