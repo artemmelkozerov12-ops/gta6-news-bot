@@ -276,6 +276,34 @@ def _poll() -> None:
             time.sleep(15)
 
 
+MENU = {"keyboard": [[{"text": "📊 Обучение"}, {"text": "🔎 Найти момент"}, {"text": "⚡ Пришли 3"}]],
+        "resize_keyboard": True, "is_persistent": True}
+
+
+def menu(text: str) -> None:
+    """Сообщение с постоянными кнопками внизу чата (Обучение / Найти момент / Пришли 3)."""
+    try:
+        httpx.post(_api("sendMessage"), data={"chat_id": _chat(), "text": text, "parse_mode": "HTML",
+                                              "disable_web_page_preview": "true", "reply_markup": json.dumps(MENU)},
+                   timeout=60)
+    except Exception as e:
+        log(f"Telegram menu: {type(e).__name__}: {e}")
+
+
+def ask(text: str, to: int = 0, placeholder: str = "") -> int:
+    """Вопрос с полем ответа (ответ пользователя придёт ответом на этот вопрос). → id вопроса."""
+    data = {"chat_id": _chat(), "text": text, "parse_mode": "HTML",
+            "reply_markup": json.dumps({"force_reply": True, "input_field_placeholder": placeholder[:60]})}
+    if to:
+        data["reply_parameters"] = json.dumps({"message_id": to, "allow_sending_without_reply": True})
+    try:
+        r = httpx.post(_api("sendMessage"), data=data, timeout=60)
+        return r.json()["result"]["message_id"] if r.status_code == 200 else 0
+    except Exception as e:
+        log(f"Telegram ask: {type(e).__name__}: {e}")
+        return 0
+
+
 def me() -> str:
     """Имя бота (для ссылки-приглашения)."""
     try:

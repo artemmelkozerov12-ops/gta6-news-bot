@@ -10,7 +10,7 @@ import html
 import json
 import re
 
-from . import compile, deliver, edit, kick, telegram, transcribe, users
+from . import compile, deliver, edit, kick, learn, telegram, transcribe, users
 from .brain import Brain
 from .state import State
 from .util import ROOT, Http, log
@@ -26,11 +26,11 @@ EDIT = {
         "hook": _SPAN, "story": {"type": "array", "items": _SPAN}, "zoom_at": {"type": "number"},
         "tiktok_desc": {"type": "string"}, "youtube_title": {"type": "string"},
         "framing": {"type": "object", "properties": {
-            "mode": {"type": "string", "enum": ["faces", "point", "wide", "close"]}, "x": {"type": "number"}},
+            "mode": {"type": "string", "enum": ["faces", "point", "wide", "close", "follow"]}, "x": {"type": "number"}},
             "required": ["mode", "x"]},
         "camera": {"type": "array", "items": {"type": "object", "properties": {
             "start": {"type": "number"}, "end": {"type": "number"},
-            "mode": {"type": "string", "enum": ["faces", "point", "wide", "close"]}, "x": {"type": "number"}},
+            "mode": {"type": "string", "enum": ["faces", "point", "wide", "close", "follow"]}, "x": {"type": "number"}},
             "required": ["start", "end", "mode", "x"]}},
         "extra_bleeps": {"type": "array", "items": _SPAN}, "no_bleeps": {"type": "array", "items": {"type": "string"}},
         "title": {"type": "string"}, "drop": {"type": "array", "items": {"type": "integer"}},
@@ -50,6 +50,31 @@ def handle(msg: dict, state: State, cfg: dict, brain: Brain, http: Http) -> None
     """Одно сообщение пользователя из Telegram."""
     user = msg.get("user", users.OWNER)
     pid = state.posts.get(users.pk(user, msg.get("reply_to") or 0))
+    low = msg["text"].strip().lower()
+    url = learn.URL.search(msg["text"])
+    if user == users.OWNER and ("обучение" in low and len(low) < 20 or low in ("/learn", "/stats")):
+        telegram.menu(learn.report(state, cfg, deliver._now(cfg).strftime("%Y-%m-%d")))
+        return
+    if user == users.OWNER and "найти момент" in low and len(low) < 20:
+        telegram.ask("🔎 Что найти? Например: «найди, где Вамос злится», «где бабушка ругается», «где кто-то падает».",
+                     msg["id"], "найди, где …")
+        return
+    if user == users.OWNER and low.startswith(("найди", "найти", "/find")):
+        q = re.sub(r"^(/find|найди|найти)[\s,:—-]*", "", msg["text"].strip(), flags=re.I)
+        state.flags["order"] = {"text": q[:120], "tried": 0}
+        telegram.reply(f"🔎 Ищу: «{q[:120]}». Пришлю, как найду (обычно 15–60 минут). Пока ищу — обычные ролики ждут.",
+                       msg["id"])
+        return
+    if user == users.OWNER and url and pid:  # ссылка на выложенный ролик → слежу за просмотрами
+        learn.track(url.group(0), pid, state)
+        telegram.reply("👀 Слежу за просмотрами: проверю через час и через сутки — бот будет учиться на зрителях.",
+                       msg["id"])
+        return
+    if user == users.OWNER and url and not msg.get("reply_to"):  # пример идеального ролика
+        telegram.reply("🎓 Разбираю пример — минута-две…", msg["id"])
+        note = learn.URL.sub("", msg["text"]).strip()
+        telegram.reply(learn.add_reference(url.group(0), note, state, cfg, brain), msg["id"])
+        return
     if user == users.OWNER and not msg.get("reply_to") and re.match(r"^/?(пригласить|invite)", msg["text"].lower()):
         code, bot = users.invite(state), telegram.me()
         telegram.reply(f"🔗 Ссылка-приглашение (одноразовая): https://t.me/{bot}?start={code}\n\nПерешли её девушке: "
@@ -59,7 +84,7 @@ def handle(msg: dict, state: State, cfg: dict, brain: Brain, http: Http) -> None
                        f"сообщением код: <code>{code}</code>",
                        msg["id"])
         return
-    want = re.search(r"(?:пришли|скинь|давай|ещ[её]|сейчас|кинь)\D{0,12}(\d{1,2})|^/now\s*(\d{1,2})", msg["text"].lower())
+    want = re.search(r"(?:пришли|скинь|давай|ещ[её]|сейчас|кинь|⚡)\D{0,12}(\d{1,2})|^/now\s*(\d{1,2})", msg["text"].lower())
     if not msg.get("reply_to") and want:
         n = min(15, int(want.group(1) or want.group(2)))
         sent = deliver.now_batch(state, cfg, n, user=user)
@@ -155,7 +180,8 @@ def story(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Ht
         base = f"fix_{vod['start']:%m%d}_{int(rec['a'])}"
         main = edit.render(src, p, caption, WORK / f"{base}_main.mp4", cfg, end_text=rec.get("end_text", ""),
                            names=bool(cfg["formats"].get("names")), frame=d.get("framing"),
-                           shots=edit.shots_of(d, dur))
+                           shots=edit.shots_of(d, dur),
+                           dark=d.get("dark") if cfg["edit"].get("dark", True) else None)
         segs = edit._segments(p)
         exact = transcribe.words(src, cfg, "exact", a=max(0.0, min(x for x, _ in segs) - 0.5),
                                  b=max(y for _, y in segs) + 0.5)

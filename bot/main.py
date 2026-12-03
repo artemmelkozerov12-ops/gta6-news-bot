@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import timedelta
 import html
 import json
 import os
@@ -19,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
-from . import compile, deliver, edit, fix, kick, moments, taste, telegram, transcribe, users
+from . import compile, deliver, edit, fix, kick, learn, moments, taste, telegram, transcribe, users
 from .brain import Brain
 from .media import loudness_track
 from .state import State
@@ -128,7 +129,7 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
     main = edit.render(src, p, caption, WORK / f"{base}_main.mp4", cfg, end_text=end_text,
                        names=bool(cfg["formats"].get("names")), frame=frame,
                        shots=None if (frame or {}).get("mode") == "split" else edit.shots_of(d, edit.duration(src)),
-                       words=exact)
+                       words=exact, dark=d.get("dark") if cfg["edit"].get("dark", True) else None)
     rv = None
     if check != "none":  # проверка: понятно ли без контекста, есть ли завязка и развязка
         prx = edit.proxy(main, WORK / f"{base}_main_360.mp4")
@@ -145,6 +146,13 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
             ok = rv["clear"] and rv["has_setup"] and rv["has_punch"] and rv["ends_well"] and \
                 rv.get("framing_ok", True) and rv.get("point", True) and rv.get("taste_ok", True) and \
                 rv["score"] >= s["min_review"]
+        pn = rv.get("panel") or []
+        stay = sum(1 for x in pn if float(x.get("swipe_at", 0) or 0) < 0)
+        if check != "part1" and len(pn) >= 3:
+            ok = ok and stay >= int(s.get("panel_min", 2))  # досмотрели бы минимум двое из трёх
+            log("   🧑‍🤝‍🧑 комиссия: " + "; ".join(f"{x.get('who', '')[:14]}: " + (
+                "досмотрел" if float(x.get('swipe_at', 0) or 0) < 0 else f"ушёл на {x.get('swipe_at')} с") +
+                (" 👍" if x.get("like") else "") for x in pn))
         log(f"   👀 проверка зрителем: {rv['score']}/10, понятно={rv['clear']}, завязка={rv['has_setup']}, "
             f"развязка={rv['has_punch']}, концовка={rv['ends_well']}, кадр={rv.get('framing_ok')}, суть={rv.get('point')}, вкус={rv.get('taste_ok')} | «{str(rv.get('retell', ''))[:80]}» — {rv['problem'][:90]}")
         if not ok:
@@ -187,8 +195,16 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
     while st["next"] < len(cands) and made < quota and st["sent"] < per_vod:
         tick()  # между кусками: не пора ли утреннюю пачку, нет ли просьб о правке
         if send:  # кому достанется ролик из этого куска: у кого больше не хватает (у каждого свой вкус)
-            deliver.FOR = users.target(state, cfg, deliver.morning(cfg), today(cfg)) or users.OWNER
+            deliver.FOR = users.target(state, cfg, deliver.queue_mode(cfg), today(cfg)) or users.OWNER
             cfg["_taste"], cfg["_seed"] = taste.prompt(state, deliver.FOR), deliver.FOR == users.OWNER
+            od = state.flags.get("order") or {}
+            cfg["_order"] = od.get("text", "") if deliver.FOR == users.OWNER else ""
+            if od:
+                od["tried"] = od.get("tried", 0) + 1
+                if od["tried"] > int(cfg["schedule"].get("order_tries", 40)):
+                    telegram.message(f"🔎 Не нашёл «{od['text']}» за {od['tried'] - 1} кусков. Попробуй описать иначе.")
+                    state.flags.pop("order", None)
+                    cfg["_order"] = ""
         c = cands[st["next"]]
         log(f"🔎 [{st['next'] + 1}/{len(cands)}] {telegram.hms(c['a'])}–{telegram.hms(c['b'])} ({c['signal']})")
         try:
@@ -230,6 +246,10 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
                 if not deliver.ship(state, cfg, f, caps, d["caption"], r["recipe"], send, r.get("label", "")):
                     log("   ⚠️ Telegram не принял альбом")
                     break
+                if state.flags.get("order") and cfg.get("_order"):
+                    log(f"   🔎 заказ выполнен: «{state.flags['order']['text']}»")
+                    state.flags.pop("order", None)
+                    cfg["_order"] = ""
                 made += 1
                 st["sent"] += 1
                 if deliver.FOR == users.OWNER:
@@ -262,7 +282,7 @@ def comp(http: Http, state: State, cfg: dict, send: bool, force: bool = False) -
         c.update(day=day, n=0)
     if not force and (c["n"] >= int(f["comp_per_day"]) or c.get("since", 0) < int(f["comp_every"])):
         return 0
-    if send and not force and users.need(state, cfg, users.OWNER, deliver.morning(cfg), day) <= 0:
+    if send and not force and users.need(state, cfg, users.OWNER, deliver.queue_mode(cfg), day) <= 0:
         return 0  # подборки (с баннером) — хозяину; ему уже хватает
     deliver.FOR = users.OWNER
     vods = {v["id"]: v for v in kick.vods(http, cfg["channel"]["slug"])}
@@ -317,6 +337,9 @@ def rotation(todo: list[dict], state: State, cfg: dict) -> list[dict]:
         (last if day[v["id"]] in busy else first).append(v)
         busy.add(day[v["id"]])
     last_was_new = bool(state.used) and day.get(state.used[-1]["vod"]) == newest
+    fresh = max(v["start"] for v in todo) > utcnow() - timedelta(hours=36)
+    if fresh:  # свежесть важнее всего: кто первым выложил момент со стрима — тот и собрал просмотры
+        return new + first + last
     return first + new + last if last_was_new else new + first + last
 
 
@@ -379,6 +402,12 @@ def tick() -> None:
                     taste.add(state, pid, "good") if m["on"] else taste.remove(state, pid, "good")
                     if m["on"]:  # выложил — ролик из чата убираем (в базе вкуса он остаётся)
                         telegram.delete(state.recipes.get(pid, {}).get("ids", []) or [m["liked"]])
+                        if user == users.OWNER:  # ссылка на выложенный ролик — чтобы учиться на зрителях
+                            q = telegram.ask("👍 Учёл. Кинь ссылку на выложенный ролик (ответом) — буду следить за "
+                                             "просмотрами и учиться на зрителях. Не хочешь — просто пропусти.",
+                                             0, "ссылка на TikTok")
+                            if q:
+                                state.posts[pk(q)] = pid
                 continue
             pid = state.bad_prompts.pop(pk(m.get("reply_to") or 0), None)
             if pid:  # комментарий к «плохо»: в базу, ролик (и вопрос с ответом) — из чата
@@ -388,6 +417,22 @@ def tick() -> None:
                 fix.handle(m, state, cfg, CTX["brain"], CTX["http"])
             state.save()
             push_state()
+        if deliver.morning(cfg):
+            now = deliver._now(cfg)
+            day_s = now.strftime("%Y-%m-%d")
+            if state.flags.get("views_check", "") < (utcnow() - timedelta(minutes=30)).isoformat():
+                state.flags["views_check"] = utcnow().isoformat()
+                if learn.check_views(state):
+                    state.save()
+                    push_state()
+            to = str(cfg["schedule"].get("day_to") or "")
+            if to and now.strftime("%H:%M") >= to and state.flags.get("report_day") != day_s:
+                state.flags["report_day"] = day_s  # вечерний отчёт «чему научился»
+                telegram.use(users.chats(state)[users.OWNER])
+                telegram.menu("🌙 <b>Итоги дня</b>\n" + learn.report(state, cfg, day_s) +
+                              "\n\nДо 7:00 ролики копятся, утром пришлю.")
+                state.save()
+                push_state()
         if taste.update(state, cfg, CTX["brain"]) or state.flags.pop("taste_fresh", False):
             state.save()
             push_state()
@@ -401,7 +446,7 @@ def tick() -> None:
 
 def left_today(state: State, cfg: dict) -> int:
     """Сколько ещё роликов делать: в утреннем режиме — до полной очереди на утро, иначе — до дневного лимита."""
-    return sum(max(0, users.need(state, cfg, u, deliver.morning(cfg), today(cfg)))
+    return sum(max(0, users.need(state, cfg, u, deliver.queue_mode(cfg), today(cfg)))
                for u in [users.OWNER] + list(state.members))
 
 

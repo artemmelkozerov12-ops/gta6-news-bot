@@ -74,6 +74,11 @@ def prompt(state: State, user: str = OWNER) -> str:
     bad = [f for f in fb if f["verdict"] == "bad" and f.get("comment")][-12:]
     good = [f for f in fb if f["verdict"] == "good"][-8:]
     parts = [rules(state, user)] if rules(state, user) else []
+    if user == OWNER:
+        from . import learn
+        lp = learn.prompt(state)
+        if lp:
+            parts.append(lp)
     if bad:
         parts.append("Свежие ролики, которые автор назвал ПЛОХИМИ (не повторяй эти ошибки!):\n" + "\n".join(
             f"- «{f['clip'].get('hook') or f['clip'].get('title', '')}» — {f['comment']}" for f in bad))
@@ -114,7 +119,8 @@ def _update_one(state: State, cfg: dict, brain: Brain, who: str) -> bool:
     bad = [f for f in fb if f["verdict"] == "bad"][-40:]
     if not good and not bad:
         return True
-    user = ("ПОНРАВИЛИСЬ (автор выложил):\n" + json.dumps([f["clip"] for f in good], ensure_ascii=False) +
+    user = ("ПОНРАВИЛИСЬ (автор выложил; views — просмотры у зрителей, главный сигнал):\n" +
+            json.dumps([dict(f["clip"], views=f.get("views")) for f in good], ensure_ascii=False) +
             "\n\nНЕ ПОНРАВИЛИСЬ (автор нажал «плохо», в comment — почему):\n" +
             json.dumps([dict(f["clip"], comment=f["comment"]) for f in bad], ensure_ascii=False) +
             f"\n\nПрошлые правила (уточни, не теряй важное):\n{rules(state, who) or '(пока нет)'}")

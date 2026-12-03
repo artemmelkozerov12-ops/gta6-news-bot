@@ -51,6 +51,29 @@ def phrase_end(t: float, words: list, fwd: float = 4.0, gap: float = 0.45) -> fl
     return end
 
 
+def _tighten(merged: list, words: list, gap: float, hook: tuple, sp: float, min_video: float) -> list:
+    """Темп без пустоты: паузы в речи длиннее gap внутри истории вырезаются (жёсткая склейка). Хвост после последнего
+    слова (реакция, смех) не трогаем. Если ролик станет короче минимума — оставляем как было."""
+    if gap <= 0:
+        return merged
+    out = []
+    for a, b in merged:
+        ws = [w for w in words if a - 0.05 <= w[1] and w[2] <= b + 0.05]
+        if len(ws) < 2:
+            out.append([a, b])
+            continue
+        cur = [a, None]
+        for p, q in zip(ws, ws[1:]):
+            if q[1] - p[2] > gap:
+                cur[1] = min(b, p[2] + 0.22)
+                out.append(cur)
+                cur = [max(a, q[1] - 0.12), None]
+        cur[1] = b
+        out.append(cur)
+    total = ((hook[1] - hook[0]) + sum(y - x for x, y in out)) / sp
+    return [o for o in out if o[1] - o[0] > 0.25] if total >= min_video - 0.5 else merged
+
+
 def plan(d: dict, words: list, cfg: dict, win_dur: float) -> dict | None:
     e = cfg["edit"]
     sp = float(e["speed"])
@@ -120,6 +143,7 @@ def plan(d: dict, words: list, cfg: dict, win_dur: float) -> dict | None:
         merged.pop(0)
     if not merged:
         return None
+    merged = _tighten(merged, words, float(e.get("cut_pauses", 0) or 0), (hs, he), sp, float(e["min_video"]))
     zoom = float(d.get("zoom_at") or 0)
     names = [(str(n.get("name", "")).upper()[:18], float(n.get("at", -1))) for n in d.get("names") or []
              if str(n.get("name", "")).strip()]
@@ -144,9 +168,12 @@ def _detectors():
     return _det
 
 
-def track_x(src: Path, a: float, b: float, cw: int) -> list[tuple[float, float]]:
-    """Ключевые точки (время от начала отрезка, x кропа): кроп ширины cw покрывает как можно больше лиц,
-    двигается плавно (не дёргается)."""
+def track_x(src: Path, a: float, b: float, cw: int, target=None) -> list[tuple[float, float]]:
+    """Ключевые точки (время от начала отрезка, x кропа). Без target: кроп ширины cw покрывает как можно больше лиц.
+    С target(t) → x центра того, кто сейчас говорит (от Gemini): кадр ведёт лицо говорящего, как оператор, —
+    плавно, без рывков и без «мёртвой зоны» дрожания; при смене говорящего плавно переезжает к нему."""
+    if target is not None:
+        return _follow(src, a, b, cw, target)
     import cv2
 
     fps = 4
@@ -187,6 +214,64 @@ def track_x(src: Path, a: float, b: float, cw: int) -> list[tuple[float, float]]
         step = 260 / fps
         cur = cur + max(-step, min(step, x - cur))
         out.append((i / fps, float(cur)))
+    return out[::2] if len(out) > 2 else out
+
+
+def _faces(g, sx: float) -> list[tuple[float, float]]:
+    import cv2
+
+    front, profile = _detectors()
+    out = []
+    for (x, y, w, h) in front.detectMultiScale(g, 1.1, 5, minSize=(40, 40)):
+        out.append(((x + w / 2) * sx, w * sx))
+    for (x, y, w, h) in profile.detectMultiScale(g, 1.1, 5, minSize=(40, 40)):
+        out.append(((x + w / 2) * sx, w * sx))
+    for (x, y, w, h) in profile.detectMultiScale(cv2.flip(g, 1), 1.1, 5, minSize=(40, 40)):
+        out.append(((g.shape[1] - x - w / 2) * sx, w * sx))
+    return out
+
+
+def _follow(src: Path, a: float, b: float, cw: int, target) -> list[tuple[float, float]]:
+    fps = 5
+    raw = subprocess.run([FF, "-v", "error", "-ss", f"{a:.2f}", "-t", f"{b - a:.2f}", "-i", str(src), "-vf",
+                          f"fps={fps},scale=960:540,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout
+    frames = np.frombuffer(raw, dtype=np.uint8)
+    frames = frames[: len(frames) // (960 * 540) * 960 * 540].reshape(-1, 540, 960)
+    sx = SRC_W / 960
+    want = []  # где должен быть центр кадра
+    last_face = None
+    for i, g in enumerate(frames):
+        tx = target(a + i / fps)
+        faces = [f for f in _faces(g, sx) if f[1] >= 70]  # мелкие «лица» — ложные срабатывания (узор стула и т.п.)
+        if tx is None:
+            tx = last_face if last_face is not None else SRC_W / 2
+        near = [f for f in faces if abs(f[0] - tx) < 420]  # лицо говорящего — ближайшее к его месту
+        if near:
+            # ближе к месту говорящего И к тому, кого уже ведём (не перескакивать на соседа/ложное лицо)
+            cx = min(near, key=lambda f: abs(f[0] - tx) + (0.6 * abs(f[0] - last_face) if last_face else 0))[0]
+            last_face = cx
+        elif last_face is not None:  # говорящего не видно — остаёмся на человеке, а не уезжаем в пустоту
+            cx = last_face
+        elif faces:
+            cx = min(faces, key=lambda f: abs(f[0] - tx))[0]
+            last_face = cx
+        else:
+            cx = tx
+        want.append(cx)
+    if not want:
+        return [(0.0, (SRC_W - cw) / 2)]
+    w = np.array(want, dtype=float)
+    k = 7  # медиана — убрать ложные срабатывания детектора
+    pad = np.pad(w, (k // 2, k // 2), mode="edge")
+    w = np.array([np.median(pad[i:i + k]) for i in range(len(w))])
+    out, cur, vel = [], w[0], 0.0
+    for i, x in enumerate(w):  # «оператор»: мёртвая зона 50 px, плавный разгон, не быстрее 320 px/с
+        err = x - cur
+        if abs(err) < 50:
+            err = 0.0
+        vel = 0.75 * vel + 0.25 * max(-320 / fps, min(320 / fps, err * 0.35))
+        cur += vel
+        out.append((i / fps, float(min(max(0.0, cur - cw / 2), SRC_W - cw))))
     return out[::2] if len(out) > 2 else out
 
 
@@ -303,6 +388,8 @@ def frame_crop(frame: dict | None, cfg: dict) -> tuple[int, float | None]:
     mode = (frame or {}).get("mode") or e.get("default_mode", "faces")
     # close — крупно на человека в момент действия/угара (вертикаль 9:16 целиком на него)
     cw = {"wide": int(e.get("wide_w", 1440)), "close": int(e.get("close_w", 608))}.get(mode, int(e["crop_w"]))
+    if mode == "follow":  # плавно за говорящим (x — из camera по времени)
+        return cw, None
     if mode in ("wide", "point", "close"):
         try:
             fx = min(1.0, max(0.0, float((frame or {}).get("x", 0.5))))
@@ -320,7 +407,7 @@ def shots_of(d: dict, dur: float) -> list[dict]:
             a, b, mode = float(x["start"]), float(x["end"]), str(x["mode"])
         except (KeyError, TypeError, ValueError):
             continue
-        if mode in ("faces", "point", "wide", "close") and 0 <= a < b <= dur + 0.5 and b - a >= 0.8:
+        if mode in ("faces", "point", "wide", "close", "follow") and 0 <= a < b <= dur + 0.5 and b - a >= 0.8:
             out.append({"start": a, "end": b, "mode": mode, "x": x.get("x", 0.5)})
     return sorted(out, key=lambda s: s["start"])
 
@@ -358,7 +445,7 @@ def _geom(cfg: dict, cw: int | None = None) -> tuple[int, int]:
 
 def render(src: Path, p: dict, caption: str, out: Path, cfg: dict, end_text: str = "",
            names: bool = False, frame: dict | None = None, shots: list[dict] | None = None,
-           words: list | None = None) -> Path:
+           words: list | None = None, dark: list | None = None) -> Path:
     """История: хук (с мем-подписью) → вспышка + whoosh → история; на панчлайне зум + «бум» + тряска.
     end_text — надпись в последние 2 с («ПРОДОЛЖЕНИЕ — ЧАСТЬ 2»); names — плашки с именами (проба)."""
     sp = float(cfg["edit"]["speed"])
@@ -396,11 +483,20 @@ def render(src: Path, p: dict, caption: str, out: Path, cfg: dict, end_text: str
                 events.append(("Name", name, t, min(total, t + 1.8)))
     if end_text:
         events.append(("End", end_text, max(hd, total - 2.0), total))
-    return _compose([(src, s, t) for s, t in segs], out, cfg, events, [hd], z0, frame, shots)
+    spans = []  # мрачные моменты (злость, наезд, напряжение) на таймлайне ролика
+    for x in dark or []:
+        try:
+            ta, tb = tm(float(x["start"]), False), tm(float(x["end"]), False)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if ta is not None and tb is not None and 1.0 <= tb - ta <= 8.0:
+            spans.append((ta, tb))
+    return _compose([(src, s, t) for s, t in segs], out, cfg, events, [hd], z0, frame, shots, spans[:2])
 
 
 def _compose(segs: list[tuple[Path, float, float]], out: Path, cfg: dict, events: list, cuts: list[float],
-             z0: float | None, frame: dict | None = None, shots: list[dict] | None = None) -> Path:
+             z0: float | None, frame: dict | None = None, shots: list[dict] | None = None,
+             dark: list | None = None) -> Path:
     """Общий монтаж из кусков (файл, с, по): кроп по лицам на размытом фоне, вспышка + whoosh на стыках cuts,
     на z0 — пуш-зум, тряска и «бум», надписи events, цвет, громкость."""
     e = cfg["edit"]
@@ -408,7 +504,20 @@ def _compose(segs: list[tuple[Path, float, float]], out: Path, cfg: dict, events
     cw, fixed_x = frame_crop(frame, cfg)
     fh, top = _geom(cfg, cw)
     ins, fc = [], []
-    pieces = _pieces(segs, shots, frame)  # камера может меняться внутри отрезка (говорящий, эмоция, действие)
+    follow = ((frame or {}).get("mode") or cfg["edit"].get("default_mode")) == "follow"
+    if follow:  # одна плавная камера на весь отрезок; кто говорит когда — цель для слежения
+        talk = sorted(shots or [], key=lambda s: s["start"])
+
+        def target(t: float):
+            sh = next((s for s in talk if s["start"] <= t < s["end"]), None)
+            try:
+                return float(sh["x"]) * SRC_W if sh else None
+            except (TypeError, ValueError):
+                return None
+        pieces = _pieces(segs, None, frame)
+    else:
+        target = None
+        pieces = _pieces(segs, shots, frame)  # камера может меняться внутри отрезка (говорящий, эмоция, действие)
     for src, s, t, _, _, _ in pieces:
         ins += ["-ss", f"{s:.3f}", "-t", f"{t - s:.3f}", "-i", str(src)]
     for i, (src, s, t, fr, first, last) in enumerate(pieces):
@@ -429,7 +538,7 @@ def _compose(segs: list[tuple[Path, float, float]], out: Path, cfg: dict, events
         else:
             pcw, px = frame_crop(fr, cfg)
             pfh, ptop = _geom(cfg, pcw)
-            x = f"{px:.0f}" if px is not None else _x_expr(track_x(src, s, t, pcw), sp)
+            x = f"{px:.0f}" if px is not None else _x_expr(track_x(src, s, t, pcw, target), sp)
             fc.append(f"[{i}:v]setpts=(PTS-STARTPTS)/{sp},fps=30,crop={pcw}:{SRC_H}:x='{x}':y=0,split=2[a{i}][b{i}]")
             fc.append(f"[a{i}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=28:6,"
                       f"eq=brightness=-0.18[bg{i}]")
@@ -442,7 +551,13 @@ def _compose(segs: list[tuple[Path, float, float]], out: Path, cfg: dict, events
     n = len(pieces)
     fc.append("".join(f"[v{i}][au{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[vc][ac]")
     flash = "+".join(f"max(0,1-abs(t-{c:.3f})/0.12)" for c in cuts) or "0"
-    fc.append(f"[vc]eq=brightness='min(1,({flash})*1.1)':eval=frame,"
+    dk = "+".join(f"between(t,{a:.3f},{b:.3f})" for a, b in dark or []) or "0"
+    # мрачный момент: цвет уходит в серый, темнее и контрастнее, сильнее виньетка и зерно (как в эдитах «злой Вамос»)
+    fc.append(f"[vc]eq=brightness='min(1,({flash})*1.1)-0.07*({dk})':eval=frame,"
+              f"hue=s='1-0.97*({dk})',"
+              f"eq=contrast=1.07:saturation=1.15:gamma=0.97,unsharp=5:5:0.55,vignette=PI/6,"
+              f"noise=alls=3:allf=t[vg]" if dark else
+              f"[vc]eq=brightness='min(1,({flash})*1.1)':eval=frame,"
               f"eq=contrast=1.07:saturation=1.15:gamma=0.97,unsharp=5:5:0.55,vignette=PI/6,noise=alls=3:allf=t[vg]")
     fy = top + fh / 2  # зумим в центр картинки с людьми
     if z0 is not None:
@@ -460,11 +575,18 @@ def _compose(segs: list[tuple[Path, float, float]], out: Path, cfg: dict, events
               f"crop={W}:{H}:x='{cx}':y='{cy}',"
               f"ass='{_esc(ass)}':fontsdir='{_esc(ROOT / 'assets' / 'fonts')}',format=yuv420p[vf]")
     fx = []
-    for k, c in enumerate(cuts):  # whoosh на каждом стыке
+    for k, c in enumerate(cuts[:1]):  # whoosh — только в начале (хук → история), решение автора 04.12
         ms = int(max(c - 0.3, 0) * 1000)
         fc.append(f"anoisesrc=d=0.6:c=pink:a=0.45,highpass=f=400,afade=t=in:d=0.3,afade=t=out:st=0.3:d=0.3,"
                   f"adelay={ms}|{ms},aformat=sample_rates=44100:channel_layouts=stereo[wh{k}]")
         fx.append(f"[wh{k}]")
+    for k, (a, b) in enumerate(dark if e.get("dark_sound") else []):  # тревожный гул (выключен: автору не нужен)
+        d, ms = b - a + 0.6, int(a * 1000)
+        fc.append(f"aevalsrc='(0.22*sin(2*PI*55*t)+0.16*sin(2*PI*58.3*t)+0.10*sin(2*PI*82.4*t)"
+                  f"+0.6*sin(2*PI*(40+70*exp(-t*9))*t)*exp(-t*4))*(0.65+0.35*sin(2*PI*1.6*t))"
+                  f"*min(1,t/0.25)*min(1,({d:.2f}-t)/0.5)':d={d:.2f}:s=44100,"
+                  f"aformat=sample_rates=44100:channel_layouts=stereo,adelay={ms}|{ms}[dk{k}]")
+        fx.append(f"[dk{k}]")
     if z0 is not None and e.get("boom", True):  # «бум» на панчлайне: низкий удар, свой синтез (без чужих звуков)
         ms = int(max(z0, 0) * 1000)
         fc.append(f"aevalsrc='0.9*sin(2*PI*(48+90*exp(-t*14))*t)*exp(-t*3.5)':d=1.3:s=44100,"

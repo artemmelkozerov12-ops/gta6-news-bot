@@ -37,19 +37,21 @@ SCHEMA = {
             "required": ["start", "end", "who", "what", "power"]}},
         "gist": {"type": "string"},
         "layout": {"type": "string", "enum": ["room", "screen"]},
+        "dark": {"type": "array", "items": {"type": "object", "properties": {
+            "start": {"type": "number"}, "end": {"type": "number"}}, "required": ["start", "end"]}},
         "camera": {"type": "array", "items": {"type": "object", "properties": {
             "start": {"type": "number"}, "end": {"type": "number"},
-            "mode": {"type": "string", "enum": ["faces", "point", "wide", "close"]}, "x": {"type": "number"}},
+            "mode": {"type": "string", "enum": ["faces", "point", "wide", "close", "follow"]}, "x": {"type": "number"}},
             "required": ["start", "end", "mode", "x"]}},
         "framing": {"type": "object", "properties": {
-            "mode": {"type": "string", "enum": ["faces", "point", "wide", "close"]}, "x": {"type": "number"}},
+            "mode": {"type": "string", "enum": ["faces", "point", "wide", "close", "follow"]}, "x": {"type": "number"}},
             "required": ["mode", "x"]},
         "curses": {"type": "array", "items": {"type": "object", "properties": {
             "start": {"type": "number"}, "end": {"type": "number"}, "word": {"type": "string"}},
             "required": ["start", "end", "word"]}},
     },
     "required": ["ok", "score", "why", "story", "hook", "zoom_at", "setup_at", "punch_at", "caption", "hooks_alt",
-                 "tiktok_desc", "youtube_title", "series", "split_at", "names", "beats", "curses", "framing", "camera", "gist", "layout"],
+                 "tiktok_desc", "youtube_title", "series", "split_at", "names", "beats", "curses", "framing", "camera", "gist", "layout", "dark"],
 }
 
 REVIEW = {
@@ -57,8 +59,11 @@ REVIEW = {
     "properties": {"clear": {"type": "boolean"}, "has_setup": {"type": "boolean"}, "has_punch": {"type": "boolean"},
                    "ends_well": {"type": "boolean"}, "framing_ok": {"type": "boolean"}, "point": {"type": "boolean"},
                    "taste_ok": {"type": "boolean"}, "retell": {"type": "string"},
+                   "panel": {"type": "array", "items": {"type": "object", "properties": {
+                       "who": {"type": "string"}, "swipe_at": {"type": "number"}, "like": {"type": "boolean"},
+                       "comment": {"type": "string"}}, "required": ["who", "swipe_at", "like", "comment"]}},
                    "score": {"type": "integer"}, "problem": {"type": "string"}},
-    "required": ["clear", "has_setup", "has_punch", "ends_well", "framing_ok", "point", "taste_ok", "retell", "score",
+    "required": ["clear", "has_setup", "has_punch", "ends_well", "framing_ok", "point", "taste_ok", "retell", "panel", "score",
                  "problem"],
 }
 
@@ -133,7 +138,10 @@ class Brain:
     def judge(self, video: Path, transcript: str, dur: float) -> dict | None:
         """Кусок стрима → решение (время — секунды от начала куска) или None, если все модели недоступны."""
         c = self.cfg
-        d = self._ask(video, c["judge_prompt"] + self._taste(), c["judge_user"].format(
+        order = str(c.get("_order") or "").strip()
+        order = (f"\n\nЗАКАЗ АВТОРА (сейчас главное): найди момент — «{order}». Если в куске ТАКОГО нет — ok=false и "
+                 f"score ≤ 4, даже если смешно.") if order else ""
+        d = self._ask(video, c["judge_prompt"] + self._taste() + order, c["judge_user"].format(
             dur=f"{dur:.0f}", transcript=transcript or "(речи нет)"), SCHEMA)
         if d:
             fx = lambda t: fix_spelling(fix_letters(str(t)), c)

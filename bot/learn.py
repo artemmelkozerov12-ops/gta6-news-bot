@@ -1,0 +1,151 @@
+"""Обучение бота — не только на кнопках автора, но и на живых примерах и на зрителях.
+
+1. Примеры: автор присылает боту ссылку на ролик, который считает идеальным (TikTok/YouTube/Instagram, можно с
+   фразой «чем крут»). Бот скачивает его, Gemini смотрит и пишет карточку стиля (хук, темп, камера, текст, звук,
+   уроки) → state.refs. Уроки идут в подсказки выбора момента и проверки.
+2. Зрители: после «Выложено» бот просит ссылку на выложенный ролик. Через ~1 ч и ~24 ч смотрит его просмотры,
+   лайки, репосты → это самый сильный сигнал: ролики, которые залетели у зрителей, — образец (taste).
+3. Отчёт «📊 Обучение» и вечерний отчёт в 23:00: что сделано за день, что бот понял, что залетело."""
+from __future__ import annotations
+
+import json
+import re
+from datetime import timedelta
+from pathlib import Path
+
+from .state import State
+from .util import ROOT, log, utcnow
+
+WORK = ROOT / "work"
+URL = re.compile(r"https?://\S*(?:tiktok|youtu|instagram)\S*", re.I)
+CARD = {
+    "type": "object",
+    "properties": {
+        "about": {"type": "string"}, "hook": {"type": "string"}, "pace": {"type": "string"},
+        "camera": {"type": "string"}, "text": {"type": "string"}, "sound": {"type": "string"},
+        "why_works": {"type": "string"}, "lessons": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["about", "hook", "pace", "camera", "text", "sound", "why_works", "lessons"],
+}
+
+
+def _download(url: str, out: Path) -> Path | None:
+    import yt_dlp
+
+    out.parent.mkdir(exist_ok=True)
+    opts = {"quiet": True, "no_warnings": True, "outtmpl": str(out.with_suffix(".%(ext)s")),
+            "format": "mp4/best", "max_filesize": 80 * 1024 * 1024}
+    try:
+        with yt_dlp.YoutubeDL(opts) as y:
+            info = y.extract_info(url, download=True)
+            p = Path(y.prepare_filename(info))
+        return p if p.exists() else None
+    except Exception as e:
+        log(f"   пример: не скачал ({type(e).__name__}: {str(e)[:120]})")
+        return None
+
+
+def stats(url: str) -> dict | None:
+    """Публичные цифры ролика (без скачивания видео)."""
+    import yt_dlp
+
+    try:
+        with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "skip_download": True}) as y:
+            i = y.extract_info(url, download=False)
+        return {"views": i.get("view_count") or 0, "likes": i.get("like_count") or 0,
+                "comments": i.get("comment_count") or 0, "shares": i.get("repost_count") or 0}
+    except Exception as e:
+        log(f"   просмотры: не открылось ({type(e).__name__})")
+        return None
+
+
+def add_reference(url: str, note: str, state: State, cfg: dict, brain) -> str:
+    """Идеальный ролик автора → карточка стиля. → ответ пользователю."""
+    from . import edit
+
+    src = _download(url, WORK / "ref")
+    if not src:
+        return "⚠️ Не смог скачать ролик по ссылке (закрытый аккаунт или ссылка не та). Пришли другую."
+    prx = edit.proxy(src, WORK / "ref_360.mp4")
+    st = stats(url) or {}
+    user = (f"Автор канала нарезок прислал этот ролик как ИДЕАЛЬНЫЙ пример. Его слова: «{note or '—'}». "
+            f"Цифры ролика: {json.dumps(st, ensure_ascii=False)}.")
+    card = brain._ask(prx, cfg["ref_prompt"], user, CARD)
+    for p in (src, prx):
+        p.unlink(missing_ok=True)
+    if not card:
+        return "⛔ Gemini сейчас занята — пришли ссылку ещё раз чуть позже."
+    card.pop("model", None)
+    state.refs = [r for r in state.refs if r.get("url") != url][-19:] + [
+        {"url": url, "note": note[:200], "card": card, "stats": st, "ts": utcnow().isoformat()}]
+    state.flags["taste_dirty"] = True
+    state.flags["taste_fresh"] = True
+    les = "\n".join(f"• {x}" for x in card.get("lessons", [])[:6])
+    return (f"🎓 <b>Разобрал пример</b> ({len(state.refs)} в базе)\n<i>{card.get('about', '')}</i>\n\n"
+            f"🪝 Хук: {card.get('hook', '')}\n✂️ Темп: {card.get('pace', '')}\n🎥 Камера: {card.get('camera', '')}\n"
+            f"🔊 Звук: {card.get('sound', '')}\n\n<b>Чему учусь:</b>\n{les}")
+
+
+def track(url: str, pid: str, state: State) -> None:
+    """Следить за просмотрами выложенного ролика (проверки через ~1 ч и ~24 ч)."""
+    state.views[pid] = {"url": url, "added": utcnow().isoformat(), "checks": []}
+
+
+def check_views(state: State) -> int:
+    """Обновить цифры роликов, которым пора (1 ч, 24 ч после ссылки). → сколько обновлено."""
+    now, n = utcnow(), 0
+    for pid, v in list(state.views.items()):
+        added = v["added"]
+        due = [h for h in (1, 24) if (now - _dt(added)) >= timedelta(hours=h)]
+        if len(v["checks"]) >= len(due) or len(v["checks"]) >= 2:
+            continue
+        s = stats(v["url"])
+        if s:
+            v["checks"].append(dict(s, at=now.isoformat()))
+            for f in state.feedback:  # цифры — к оценке этого ролика (вкус учится на зрителях)
+                if f.get("pid") == pid:
+                    f["views"] = s["views"]
+            state.flags["taste_dirty"] = True
+            n += 1
+    old = (now - timedelta(days=14)).isoformat()
+    state.views = {k: v for k, v in state.views.items() if v["added"] >= old}
+    return n
+
+
+def _dt(s: str):
+    from datetime import datetime
+    return datetime.fromisoformat(s)
+
+
+def prompt(state: State) -> str:
+    """Для подсказок Gemini: уроки из примеров автора + что залетело у зрителей."""
+    parts = []
+    les = [x for r in state.refs[-8:] for x in r["card"].get("lessons", [])[:3]]
+    if les:
+        parts.append("Уроки из ИДЕАЛЬНЫХ роликов, которые прислал автор (делай так же):\n" +
+                     "\n".join(f"- {x}" for x in les[-18:]))
+    hits = sorted((f for f in state.feedback if f.get("views")), key=lambda f: -f["views"])
+    if hits:
+        parts.append("Что реально залетело у ЗРИТЕЛЕЙ (просмотры — главный сигнал):\n" + "\n".join(
+            f"- {f['views']} просм.: «{f['clip'].get('hook') or f['clip'].get('title', '')}» — "
+            f"{f['clip'].get('about', '')[:90]}" for f in hits[:5] + hits[-3:]))
+    return "\n".join(parts)
+
+
+def report(state: State, cfg: dict, today: str) -> str:
+    """«📊 Обучение»: что сделано, чему научился, что залетело."""
+    fb = [f for f in state.feedback if f.get("to", "owner") == "owner"]
+    day = [f for f in fb if f.get("ts", "")[:10] >= (utcnow() - timedelta(days=1)).isoformat()[:10]]
+    good, bad = sum(f["verdict"] == "good" for f in day), sum(f["verdict"] == "bad" for f in day)
+    hits = sorted((f for f in fb if f.get("views")), key=lambda f: -f["views"])[:3]
+    lines = [f"📊 <b>Обучение</b>",
+             f"Сегодня роликов: <b>{state.daily.get(today, 0)}</b> · твоих оценок за сутки: 👍 {good} / 👎 {bad} · "
+             f"всего оценок: {len(fb)} · примеров: {len(state.refs)} · слежу за просмотрами: {len(state.views)}"]
+    if state.taste:
+        lines += ["", "<b>Что я понял о твоём вкусе:</b>", state.taste[:1200]]
+    if hits:
+        lines += ["", "<b>Залетело у зрителей:</b>"] + [
+            f"• {f['views']} просм. — «{f['clip'].get('hook') or f['clip'].get('title', '')}»" for f in hits]
+    lines += ["", "Чтобы я учился быстрее: жми «Выложено» и кидай ссылку на ролик, «👎 Плохо» — с причиной; "
+                  "присылай ссылки на идеальные ролики (разберу и буду делать так же)."]
+    return "\n".join(lines)

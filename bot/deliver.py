@@ -84,9 +84,13 @@ def ship(state: State, cfg: dict, files: dict, caps: list[str], title: str, reci
     """Готовый ролик (3 версии) → в утреннюю очередь или сразу в Telegram. True — ролик не потерян."""
     if not send:
         return True
+    if state.flags.get("order") and recipe.get("to", users.OWNER) == users.OWNER:  # заказ «найди …» — сразу
+        return send_now(state, files, caps, "🔎 " + title, recipe, label)
     owe = "owe" if recipe.get("to", users.OWNER) == users.OWNER else f"owe_{recipe['to']}"
     if state.flags.get(owe, 0) > 0:  # просили «пришли N», а готовых не хватило — шлём сразу
         state.flags[owe] -= 1
+        return send_now(state, files, caps, title, recipe, label)
+    if morning(cfg) and daytime(cfg):  # днём (7:00–23:00) — сразу: автор оценивает и бот учится быстрее
         return send_now(state, files, caps, title, recipe, label)
     if morning(cfg) and _ensure_release():
         names = [f.name for f in files.values()]
@@ -99,6 +103,22 @@ def ship(state: State, cfg: dict, files: dict, caps: list[str], title: str, reci
             return True
         log(f"   очередь: не загрузил ({r.stderr.strip()[:200]}) — шлю сразу")
     return send_now(state, files, caps, title, recipe, label)
+
+
+def daytime(cfg: dict) -> bool:
+    """Сейчас «день» (schedule.day_from…day_to по Киеву): ролики шлём сразу, а не копим к утру."""
+    s = cfg["schedule"]
+    if not s.get("day_to"):
+        return False
+    now = _now(cfg)
+    f = tuple(int(x) for x in str(s.get("day_from", s.get("deliver_at", "07:00"))).split(":"))
+    t = tuple(int(x) for x in str(s["day_to"]).split(":"))
+    return f <= (now.hour, now.minute) < t
+
+
+def queue_mode(cfg: dict) -> bool:
+    """Лимит считать по очереди на утро (старый режим), а не по сделанному за сегодня."""
+    return morning(cfg) and not cfg["schedule"].get("day_to")
 
 
 def due(state: State, cfg: dict) -> bool:
