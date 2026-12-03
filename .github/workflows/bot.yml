@@ -59,6 +59,7 @@ jobs:
           TELEGRAM_ADMIN_ID: ${{ secrets.TELEGRAM_ADMIN_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}   # необязательно: быстрое распознавание речи (Groq)
           GH_TOKEN: ${{ github.token }}   # утренняя очередь роликов лежит в релизе «queue» этого репозитория
           NOW_CLIPS: ${{ inputs.now }}
           PYTHONFAULTHANDLER: "1"     # при падении внутри библиотек (Whisper, OpenCV) — где именно
@@ -77,6 +78,7 @@ jobs:
           TELEGRAM_ADMIN_ID: ${{ secrets.TELEGRAM_ADMIN_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
           mkdir -p logs
           if [ -f bot.log ]; then

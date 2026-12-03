@@ -339,6 +339,11 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
             if why:  # повтор видно сразу — не качаем 1080p и не гоняем Whisper зря
                 log(f"   ⏭ повтор (до скачивания): {why}")
                 d = dict(d, ok=False)
+            e_ = cfg["edit"]
+            length = sum(y - x for x, y in stt) / float(e_["speed"])
+            if not why and stt and not d.get("series") and length > float(e_["max_video"]) * float(e_.get("max_over", 1.5)):
+                log(f"   ⏭ история {length:.0f} с — слишком длинная (до скачивания)")
+                d = dict(d, ok=False)
         if d["ok"] and d["score"] >= cfg["schedule"]["min_score"] and cfg["moments"].get("fast_select"):
             try:  # принят → 1080p, совместить время, точные слова
                 lo = src

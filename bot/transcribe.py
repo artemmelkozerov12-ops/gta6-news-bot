@@ -25,12 +25,58 @@ def model(cfg: dict, kind: str):
     return _models[name]
 
 
+def _groq(au, cfg: dict) -> list[tuple[str, float, float]] | None:
+    """Распознавание в облаке Groq (whisper-large-v3: точнее и в десятки раз быстрее локального). Бесплатный ключ
+    GROQ_API_KEY. Нет ключа или ошибка — None (тогда локальный Whisper)."""
+    import io
+    import os
+    import wave
+
+    import httpx
+    import numpy as np
+
+    key = os.getenv("GROQ_API_KEY")
+    if not key:
+        return None
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes((np.clip(au, -1, 1) * 32767).astype("<i2").tobytes())
+    try:
+        r = httpx.post("https://api.groq.com/openai/v1/audio/transcriptions",
+                       headers={"Authorization": f"Bearer {key}"},
+                       data={"model": cfg["whisper"].get("groq_model", "whisper-large-v3"),
+                             "response_format": "verbose_json", "timestamp_granularities[]": "word",
+                             "prompt": PROMPT[:220], "temperature": "0"},
+                       files={"file": ("a.wav", buf.getvalue(), "audio/wav")}, timeout=120)
+        if r.status_code != 200:
+            log(f"   Groq: HTTP {r.status_code} — беру локальный Whisper")
+            return None
+        j = r.json()
+        if j.get("language") and str(j["language"]).lower()[:2] not in ("uk", "ru", "ук", "ру") and \
+                str(j["language"]).lower() not in ("ukrainian", "russian"):
+            log(f"   Groq: язык «{j['language']}» — беру локальный Whisper")
+            return None
+        return [(str(x["word"]).strip(), float(x["start"]), float(x["end"])) for x in j.get("words") or []
+                if str(x.get("word", "")).strip()]
+    except Exception as e:
+        log(f"   Groq: {type(e).__name__} — беру локальный Whisper")
+        return None
+
+
 def words(path: Path, cfg: dict, kind: str = "fast", a: float | None = None,
           b: float | None = None) -> list[tuple[str, float, float]]:
     """[(слово, начало, конец)] от начала файла (или от a, если задан кусок a..b — тогда время сдвигается на a)."""
     au = audio16k(path, a, b)
     if not len(au):
         return []
+    if kind == "exact":
+        g = _groq(au, cfg)
+        if g is not None:
+            off = a or 0.0
+            return [(w, round(s + off, 2), round(e + off, 2)) for w, s, e in g]
     beam = int(cfg["whisper"]["fast_beam"] if kind == "fast" else 5)
     m = model(cfg, kind)
     seg, info = m.transcribe(au, word_timestamps=True, beam_size=beam, initial_prompt=PROMPT,
