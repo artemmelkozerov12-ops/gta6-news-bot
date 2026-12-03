@@ -141,7 +141,8 @@ class Brain:
         order = str(c.get("_order") or "").strip()
         order = (f"\n\nЗАКАЗ АВТОРА (сейчас главное): найди момент — «{order}». Если в куске ТАКОГО нет — ok=false и "
                  f"score ≤ 4, даже если смешно.") if order else ""
-        d = self._ask(video, c["judge_prompt"] + self._taste() + order, c["judge_user"].format(
+        others = str(c.get("_others") or "")
+        d = self._ask(video, c["judge_prompt"] + self._taste() + others + order, c["judge_user"].format(
             dur=f"{dur:.0f}", transcript=transcript or "(речи нет)"), SCHEMA)
         if d:
             fx = lambda t: fix_spelling(fix_letters(str(t)), c)

@@ -86,6 +86,50 @@ def add_reference(url: str, note: str, state: State, cfg: dict, brain) -> str:
             f"🔊 Звук: {card.get('sound', '')}\n\n<b>Чему учусь:</b>\n{les}")
 
 
+def competitors(state: State, cfg: dict, brain) -> int:
+    """Раз в день: свежие топовые ролики других нарезчиков Колотая → разбор (приёмы, почему залетело) и список
+    их моментов (чтобы не повторять их, а делать лучше). → сколько разобрано."""
+    import yt_dlp
+
+    lc = cfg.get("learn", {})
+    seen = {r["url"] for r in state.refs}
+    found = []
+    for ch in lc.get("competitors", []):
+        try:
+            with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "extract_flat": True,
+                                   "playlistend": 20}) as y:
+                info = y.extract_info(f"https://www.tiktok.com/@{ch}", download=False)
+        except Exception as e:
+            log(f"   конкуренты: @{ch} не открылся ({type(e).__name__})")
+            continue
+        es = [e for e in info.get("entries") or [] if (e.get("view_count") or 0) >= int(lc.get("min_views", 20000))]
+        es.sort(key=lambda e: -(e.get("view_count") or 0))
+        for e in es[:2]:
+            url = f"https://www.tiktok.com/@{ch}/video/{e['id']}"
+            if url not in seen:
+                found.append((e.get("view_count") or 0, ch, url))
+    found.sort(reverse=True)
+    n = 0
+    for views, ch, url in found[: int(lc.get("per_day", 3))]:
+        msg = add_reference(url, f"конкурент @{ch}, {views} просмотров — разбери, почему залетело, и как сделать ЛУЧШЕ",
+                            state, cfg, brain)
+        if state.refs and state.refs[-1]["url"] == url:
+            state.refs[-1]["comp"] = ch
+            n += 1
+        log(f"   конкурент @{ch}: {views} просм. — {msg.splitlines()[0][:80]}")
+    return n
+
+
+def taken_by_others(state: State) -> str:
+    """Для подсказки Gemini: какие моменты уже выложили другие нарезчики (не повторять — делать своё и лучше)."""
+    c = [r for r in state.refs if r.get("comp")][-15:]
+    if not c:
+        return ""
+    return ("\n\nЭТИ МОМЕНТЫ УЖЕ ВЫЛОЖИЛИ ДРУГИЕ НАРЕЗЧИКИ — если в куске ТОТ ЖЕ момент, ok=false (нужны уникальные "
+            "ролики); их приёмы можно брать, но делай лучше:\n" +
+            "\n".join(f"- @{r['comp']}: {r['card'].get('about', '')[:120]}" for r in c))
+
+
 def track(url: str, pid: str, state: State) -> None:
     """Следить за просмотрами выложенного ролика (проверки через ~1 ч и ~24 ч)."""
     state.views[pid] = {"url": url, "added": utcnow().isoformat(), "checks": []}

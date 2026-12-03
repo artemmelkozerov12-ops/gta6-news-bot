@@ -22,6 +22,9 @@ def _ts(s: str) -> datetime:
     return datetime.fromisoformat(s).replace(tzinfo=timezone.utc)
 
 
+LIVE = False  # брать ли идущий эфир (config: moments.live) — main выставляет при старте
+
+
 def vods(http: Http, slug: str) -> list[dict]:
     """Записи стримов, новые первыми: {id, title, start (datetime), duration (с), base (адрес HLS без файла)}."""
     global _http
@@ -42,8 +45,9 @@ def vods(http: Http, slug: str) -> list[dict]:
             log(f"Kick: новый список записей не открылся: {type(e).__name__}: {e}")
     out = []
     for v in items:
-        if v.get("is_live"):
-            continue  # идёт эфир — запись ещё не готова
+        live = bool(v.get("is_live"))
+        if live and not LIVE:
+            continue  # идёт эфир — в обычном режиме ждём готовую запись
         video = v.get("video") or {}
         if video.get("is_private") or video.get("status", "public") != "public":
             continue  # запись только для подписчиков — не трогаем
@@ -52,7 +56,9 @@ def vods(http: Http, slug: str) -> list[dict]:
             continue  # адреса видео не найти
         out.append({"id": int(v["id"]), "channel_id": int(v.get("channel_id") or 0),
                     "title": v.get("session_title") or "", "start": _ts(v["start_time"]),
-                    "duration": (v.get("duration") or 0) / 1000, "slug": slug, "web_id": web_id,
+                    # у идущего эфира длина растёт: сколько уже прошло (минус 2 мин — хвост ещё пишется)
+                    "duration": ((datetime.now(timezone.utc) - _ts(v["start_time"])).total_seconds() - 120 if live
+                                 else (v.get("duration") or 0) / 1000), "live": live, "slug": slug, "web_id": web_id,
                     "base": v["source"].rsplit("/", 1)[0] if v.get("source") else _bases.get(int(v["id"]), ""),
                     "uuid": video.get("uuid", ""), "views": video.get("views", 0)})
     out.sort(key=lambda x: x["start"], reverse=True)

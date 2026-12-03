@@ -46,7 +46,23 @@ def signals(vod: dict, http: Http, cfg: dict) -> list[dict]:
 
 
 def judge(vod: dict, c: dict, brain: Brain, cfg: dict) -> tuple[dict | None, list, Path | None]:
-    """Кусок 1080p → Whisper → Gemini смотрит. → (решение, слова, файл куска). Решение кэшируется."""
+    """Отбор. Быстрый режим (moments.fast_select): лёгкий кусок 360p, Gemini сама слушает звук (без Whisper) —
+    1080p и точные слова качаются потом, только для принятых (большинство кусков отбраковывается).
+    → (решение, слова, файл куска). Решение кэшируется."""
+    if cfg["moments"].get("fast_select"):
+        lo = WORK / f"{vod['id']}_{int(c['a'])}_lo.mp4"
+        kick.cut(vod, c["a"], c["b"], lo, "360p30")
+        cache = lo.with_suffix(".judge.json")
+        if cache.exists():
+            return json.loads(cache.read_text(encoding="utf-8"))["d"], [], lo
+        t0 = time.monotonic()
+        prx = edit.proxy(lo, WORK / f"{lo.stem}_360.mp4")
+        d = brain.judge(prx, "(расшифровки нет — слушай звук сам; время — по видео)", edit.duration(lo))
+        prx.unlink(missing_ok=True)
+        log(f"   (Gemini {time.monotonic() - t0:.0f} с, без Whisper)")
+        if d is not None:
+            cache.write_text(json.dumps({"words": [], "d": d}, ensure_ascii=False), encoding="utf-8")
+        return d, [], lo
     src = WORK / f"{vod['id']}_{int(c['a'])}.mp4"
     kick.cut(vod, c["a"], c["b"], src)
     cache = src.with_suffix(".judge.json")
@@ -63,6 +79,63 @@ def judge(vod: dict, c: dict, brain: Brain, cfg: dict) -> tuple[dict | None, lis
     if d is not None:
         cache.write_text(json.dumps({"words": words, "d": d}, ensure_ascii=False), encoding="utf-8")
     return d, words, src
+
+
+def _lag(lo: Path, hi: Path) -> float:
+    """На сколько секунд кусок 1080p сдвинут относительно 360p (HLS режется по ключевым кадрам, у качеств они
+    разные — бывает до 10 с). По огибающей громкости: t_hi = t_lo + lag."""
+    from .media import audio16k
+
+    def env(p: Path) -> np.ndarray:
+        a = audio16k(p)
+        n = len(a) // 160
+        e = np.sqrt((a[: n * 160].reshape(n, 160) ** 2).mean(axis=1) + 1e-9)  # 10 мс
+        return (np.log(e) - np.log(e).mean()) / (np.log(e).std() + 1e-6)
+    x, y = env(lo), env(hi)
+    best, lag = -1e9, 0
+    for k in range(-2000, 2001, 2):  # ±20 с
+        if k >= 0:
+            m = min(len(x), len(y) - k)
+            v = float(np.dot(x[:m], y[k:k + m])) / max(m, 1) if m > 300 else -1e9
+        else:
+            m = min(len(x) + k, len(y))
+            v = float(np.dot(x[-k:-k + m], y[:m])) / max(m, 1) if m > 300 else -1e9
+        if v > best:
+            best, lag = v, k
+    return lag / 100.0
+
+
+def shift_d(d: dict, s: float) -> dict:
+    """Все времена решения Gemini сдвинуть на s секунд (переход с куска 360p на кусок 1080p)."""
+    d = json.loads(json.dumps(d))
+    span = lambda x: dict(x, start=float(x["start"]) + s, end=float(x["end"]) + s)
+    for k in ("story", "camera", "dark", "curses", "beats"):
+        d[k] = [span(x) for x in d.get(k) or [] if "start" in x and "end" in x]
+    if d.get("hook"):
+        d["hook"] = span(d["hook"])
+    for k in ("zoom_at", "setup_at", "punch_at", "split_at"):
+        if isinstance(d.get(k), (int, float)) and d[k]:
+            d[k] = float(d[k]) + s
+    d["names"] = [dict(x, at=float(x.get("at", 0)) + s) for x in d.get("names") or []]
+    return d
+
+
+def upgrade(vod: dict, c: dict, d: dict, lo: Path, cfg: dict):
+    """Принятый кусок: скачать 1080p чуть шире, совместить время с 360p, точные слова. → (c, d, слова, файл)."""
+    pad = 12.0
+    c2 = dict(c, a=max(0.0, c["a"] - pad), b=c["b"] + pad)
+    if not lo.exists() or lo.stat().st_size < 10_000:  # 360p успели удалить — скачать снова
+        kick.cut(vod, c["a"], c["b"], lo, "360p30")
+    hi = WORK / f"{vod['id']}_{int(c2['a'])}_hi.mp4"
+    kick.cut(vod, c2["a"], c2["b"], hi)
+    lag = _lag(lo, hi)
+    d2 = shift_d(d, lag)
+    st = [x for x in d2.get("story") or []] + ([d2["hook"]] if d2.get("hook") else [])
+    a = max(0.0, min(float(x["start"]) for x in st) - 3) if st else 0.0
+    b = max(float(x["end"]) for x in st) + 3 if st else edit.duration(hi)
+    words = transcribe.words(hi, cfg, "exact", a=a, b=b)
+    log(f"   1080p: сдвиг {lag:+.2f} с, точных слов {len(words)}")
+    return c2, d2, words, hi
 
 
 def split_series(d: dict, win_dur: float) -> tuple[dict, dict] | None:
@@ -121,8 +194,8 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
         return None
     base = f"{vod['start']:%m%d}_{int(c['a'])}{'_p' + tag if tag else ''}"
     # точные слова (Whisper medium) — и для субтитров под голос, и для пика мата
-    exact = transcribe.words(src, cfg, "exact", a=max(0.0, min(x for x, _ in segs) - 0.5),
-                             b=max(y for _, y in segs) + 0.5)
+    exact = words if c.get("_exact") else transcribe.words(src, cfg, "exact", a=max(0.0, min(x for x, _ in segs) - 0.5),
+                                                           b=max(y for _, y in segs) + 0.5)
     if cfg["edit"].get("subtitles") and exact:  # субтитры: слова Whisper правит Gemini, которая слышит звук
         prx = edit.proxy(src, WORK / f"{base}_subs_360.mp4")
         fixed = brain.fix_words(prx, exact)
@@ -137,6 +210,16 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
                        names=bool(cfg["formats"].get("names")), frame=frame,
                        shots=None if (frame or {}).get("mode") == "split" else edit.shots_of(d, edit.duration(src)),
                        words=exact, dark=d.get("dark") if cfg["edit"].get("dark", True) else None)
+    if (frame or {}).get("mode") != "split" and (cfg["edit"].get("default_mode") == "follow" or
+                                                 (frame or {}).get("mode") in ("follow", "close", "faces")):
+        fr = edit.face_ratio(main)  # камера ведёт лицо или «висит» на пустоте?
+        if fr < float(cfg["edit"].get("face_min", 0.6)):
+            log(f"   🎥 лицо в кадре только {fr:.0%} — переделываю общим планом")
+            main = edit.render(src, p, caption, WORK / f"{base}_main.mp4", cfg, end_text=end_text,
+                               names=bool(cfg["formats"].get("names")), frame={"mode": "wide", "x": 0.5}, shots=None,
+                               words=exact, dark=d.get("dark") if cfg["edit"].get("dark", True) else None)
+        else:
+            log(f"   🎥 лицо в кадре {fr:.0%}")
     rv = None
     if check != "none":  # проверка: понятно ли без контекста, есть ли завязка и развязка
         prx = edit.proxy(main, WORK / f"{base}_main_360.mp4")
@@ -188,6 +271,14 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
     OUT.mkdir(exist_ok=True)
     if "cands" not in st:
         st["cands"] = signals(vod, http, cfg)
+        st["scanned"] = time.time()
+        state.save()
+    elif vod.get("live") and time.time() - st.get("scanned", 0) > 1800:  # эфир идёт: раз в 30 мин — новые моменты
+        gap = float(cfg["moments"]["min_gap"])
+        new = [c for c in signals(vod, http, cfg) if all(abs(c["peak"] - o["peak"]) >= gap for o in st["cands"])]
+        st["cands"] += new
+        st["scanned"] = time.time()
+        log(f"   🔴 эфир идёт: +{len(new)} новых моментов")
         state.save()
     if st.get("more"):  # второй проход: ещё моменты поглубже (кроме уже просмотренных)
         st.pop("more")
@@ -215,7 +306,11 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
         c = cands[st["next"]]
         log(f"🔎 [{st['next'] + 1}/{len(cands)}] {telegram.hms(c['a'])}–{telegram.hms(c['b'])} ({c['signal']})")
         try:
-            d, words, src = judge(vod, c, brain, cfg)
+            ahead = int(cfg["moments"].get("parallel", 1))
+            for k in range(st["next"], min(len(cands), st["next"] + ahead)):  # пока ждём Gemini — следующие куски
+                if (vod["id"], k) not in _FUT:
+                    _FUT[(vod["id"], k)] = _POOL.submit(judge, vod, cands[k], brain, cfg)
+            d, words, src = _FUT.pop((vod["id"], st["next"])).result()
         except PermissionError as e:
             telegram.message(f"⚠️ {e}: «{vod['title'][:60]}»") if send else None
             st["done"] = True
@@ -237,6 +332,22 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
         nb = state.add_beats(vod["id"], c["a"], c["b"], d.get("beats") or [])
         if nb:
             log(f"   🧺 в копилку подборок: +{nb} (всего {len(state.beats)})")
+        if d["ok"] and d["score"] >= cfg["schedule"]["min_score"] and cfg["moments"].get("fast_select"):
+            stt = [(float(x["start"]), float(x["end"])) for x in d.get("story") or []]
+            why = state.repeat(vod["id"], c["a"] + min(x for x, _ in stt), c["a"] + max(y for _, y in stt),
+                               d.get("gist", "")) if stt else ""
+            if why:  # повтор видно сразу — не качаем 1080p и не гоняем Whisper зря
+                log(f"   ⏭ повтор (до скачивания): {why}")
+                d = dict(d, ok=False)
+        if d["ok"] and d["score"] >= cfg["schedule"]["min_score"] and cfg["moments"].get("fast_select"):
+            try:  # принят → 1080p, совместить время, точные слова
+                lo = src
+                c, d, words, src = upgrade(vod, c, d, lo, cfg)
+                c["_exact"] = True
+                lo.unlink(missing_ok=True)
+            except Exception as e:
+                log(f"   ⏭ не скачал 1080p: {e}")
+                d = dict(d, ok=False)
         if d["ok"] and d["score"] >= cfg["schedule"]["min_score"]:
             try:
                 pieces = make(vod, c, d, words, src, brain, state, cfg, st["sent"] + 1)
@@ -247,6 +358,8 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
                 pieces = []
             for r in pieces:
                 caps = telegram.captions(d, c, vod, r["beeps"], r["a_abs"], cfg)
+                if vod.get("live"):  # свежак: стрим ещё не закончился — выкладывать первым
+                    caps = [f"🔴 <b>Стрим ещё идёт</b> — момент из эфира, выкладывай первым\n{x}" for x in caps]
                 if r.get("label"):
                     caps = [f"📺 <b>{r['label']}</b>\n{x}" for x in caps]
                 f = r["files"]
@@ -273,7 +386,7 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
                         x.unlink(missing_ok=True)
         src.unlink(missing_ok=True)
         state.save()
-    if st["next"] >= len(cands) or st["sent"] >= per_vod:
+    if (st["next"] >= len(cands) or st["sent"] >= per_vod) and not vod.get("live"):
         st["done"] = True
         log(f"   запись разобрана: нарезок {st['sent']}")
     state.save()
@@ -349,6 +462,11 @@ def rotation(todo: list[dict], state: State, cfg: dict) -> list[dict]:
         return new + first + last
     return first + new + last if last_was_new else new + first + last
 
+
+from concurrent.futures import ThreadPoolExecutor  # noqa: E402
+
+_POOL = ThreadPoolExecutor(max_workers=3)  # параллельный отбор кусков (большую часть времени ждём Gemini)
+_FUT: dict = {}
 
 CTX: dict = {}  # state, cfg, brain, http, send — для tick()
 
@@ -433,6 +551,15 @@ def tick() -> None:
                     state.save()
                     push_state()
             to = str(cfg["schedule"].get("day_to") or "")
+            if cfg.get("learn", {}).get("competitors") and state.flags.get("comp_day") != day_s and now.hour >= 9:
+                state.flags["comp_day"] = day_s  # раз в день: разбор свежих топов конкурентов
+                try:
+                    if learn.competitors(state, cfg, CTX["brain"]):
+                        cfg["_others"] = learn.taken_by_others(state)
+                        state.save()
+                        push_state()
+                except Exception as e:
+                    log(f"   конкуренты: {type(e).__name__}: {e}")
             if to and now.strftime("%H:%M") >= to and state.flags.get("report_day") != day_s:
                 state.flags["report_day"] = day_s  # вечерний отчёт «чему научился»
                 telegram.use(users.chats(state)[users.OWNER])
@@ -490,6 +617,8 @@ def run() -> int:
             st.update(next=0, done=False, retry1=True)
 
     CTX.update(state=state, cfg=cfg, brain=brain, http=http, send=send)
+    kick.LIVE = bool(cfg["moments"].get("live"))
+    cfg["_others"] = learn.taken_by_others(state)  # чужие моменты — не повторять
     if cfg["channel"].get("avoid_state_urls"):
         log(f"чужие боты: {state.load_extern(cfg['channel']['avoid_state_urls'])} их моментов не беру")
     cfg["_taste"] = taste.prompt(state, users.OWNER)  # правила вкуса + свежие «плохо» дословно → в подсказки Gemini
@@ -553,7 +682,8 @@ def run() -> int:
                         made, tired = process(vod, http, brain, state, cfg, 1, send)
                         push_state()
                         for f in WORK.glob(f"{vod['id']}_*.mp4"):
-                            f.unlink(missing_ok=True)
+                            if "_lo" not in f.name:  # куски 360p ещё нужны параллельному отбору
+                                f.unlink(missing_ok=True)
                         if made or tired or time.monotonic() > deadline - 30 * 60:
                             break
                     if not made:

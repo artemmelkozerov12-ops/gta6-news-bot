@@ -127,7 +127,7 @@ def plan(d: dict, words: list, cfg: dict, win_dur: float) -> dict | None:
     if total() < e["min_video"] - 0.3:
         return None
     # сильно длиннее максимума — не годится: обрезка с начала выкидывала лучший момент (30.11: плойка)
-    if total() > e["max_video"] * 1.3:
+    if total() > e["max_video"] * float(e.get("max_over", 1.5)):
         log(f"   ⏭ история {total():.0f} с — слишком длинная, обрезать без потери смысла нельзя")
         return None
     # чуть длиннее — режем с начала истории (концовку не трогаем)
@@ -229,6 +229,18 @@ def _faces(g, sx: float) -> list[tuple[float, float]]:
     for (x, y, w, h) in profile.detectMultiScale(cv2.flip(g, 1), 1.1, 5, minSize=(40, 40)):
         out.append(((g.shape[1] - x - w / 2) * sx, w * sx))
     return out
+
+
+def face_ratio(path: Path, fps: float = 1.0) -> float:
+    """Доля кадров готового ролика, где видно хотя бы одно лицо (камера не показывает пустоту)."""
+    raw = subprocess.run([FF, "-v", "error", "-i", str(path), "-vf", f"fps={fps},scale=540:960,format=gray",
+                          "-f", "rawvideo", "-"], capture_output=True).stdout
+    fr = np.frombuffer(raw, dtype=np.uint8)
+    fr = fr[: len(fr) // (540 * 960) * 540 * 960].reshape(-1, 960, 540)
+    if not len(fr):
+        return 1.0
+    hit = sum(1 for g in fr if any(w >= 40 for _, w in _faces(g, 1.0)))
+    return hit / len(fr)
 
 
 def _follow(src: Path, a: float, b: float, cw: int, target) -> list[tuple[float, float]]:
@@ -659,13 +671,19 @@ def compilation(beats: list[tuple[Path, float, float]], title: str, out: Path, c
 def versions(main: Path, beeps: list, cfg: dict, base: str, with_banner: bool = True) -> dict[str, Path]:
     """Готовые версии ролика: с баннерами — TikTok / Instagram / YouTube (запикано); без баннера — одна чистая
     (TikTok и Instagram) + YouTube (запикано)."""
+    from concurrent.futures import ThreadPoolExecutor
+
     b, out = cfg["banners"], ROOT / "out"
     if with_banner:
-        return {"tiktok": banner(main, ROOT / b["tiktok"], out / f"{base}_tiktok.mp4", cfg),
-                "instagram": banner(main, ROOT / b["instagram"], out / f"{base}_instagram.mp4", cfg),
-                "youtube": banner(main, ROOT / b["youtube"], out / f"{base}_youtube.mp4", cfg, beeps=beeps)}
-    return {"tiktok": plain(main, out / f"{base}_clean.mp4", cfg),
-            "youtube": plain(main, out / f"{base}_clean_youtube.mp4", cfg, beeps=beeps)}
+        jobs = {"tiktok": (banner, main, ROOT / b["tiktok"], out / f"{base}_tiktok.mp4", cfg),
+                "instagram": (banner, main, ROOT / b["instagram"], out / f"{base}_instagram.mp4", cfg),
+                "youtube": (banner, main, ROOT / b["youtube"], out / f"{base}_youtube.mp4", cfg, beeps)}
+    else:
+        jobs = {"tiktok": (plain, main, out / f"{base}_clean.mp4", cfg),
+                "youtube": (plain, main, out / f"{base}_clean_youtube.mp4", cfg, beeps)}
+    with ThreadPoolExecutor(max_workers=3) as ex:  # три кодирования одновременно — втрое быстрее
+        fut = {k: ex.submit(j[0], *j[1:]) for k, j in jobs.items()}
+        return {k: f.result() for k, f in fut.items()}
 
 
 def plain(main: Path, out: Path, cfg: dict, beeps: list | None = None) -> Path:
