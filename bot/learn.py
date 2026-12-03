@@ -117,10 +117,24 @@ def _dt(s: str):
     return datetime.fromisoformat(s)
 
 
+FILE = ROOT / "data" / "refs.json"  # примеры, разобранные вне бота (коммитятся в репозиторий, бот их не перезаписывает)
+
+
+def all_refs(state: State) -> list[dict]:
+    """Примеры из чата с ботом (state.refs) + из файла data/refs.json."""
+    try:
+        extra = json.loads(FILE.read_text(encoding="utf-8")) if FILE.exists() else []
+    except Exception:
+        extra = []
+    seen = {r["url"] for r in state.refs}
+    return [r for r in extra if r.get("url") not in seen] + state.refs
+
+
 def prompt(state: State) -> str:
     """Для подсказок Gemini: уроки из примеров автора + что залетело у зрителей."""
     parts = []
-    les = [x for r in state.refs[-8:] for x in r["card"].get("lessons", [])[:3]]
+    refs = all_refs(state)
+    les = [x for r in refs[-12:] for x in r["card"].get("lessons", [])[:3]]
     if les:
         parts.append("Уроки из ИДЕАЛЬНЫХ роликов, которые прислал автор (делай так же):\n" +
                      "\n".join(f"- {x}" for x in les[-18:]))
@@ -140,7 +154,7 @@ def report(state: State, cfg: dict, today: str) -> str:
     hits = sorted((f for f in fb if f.get("views")), key=lambda f: -f["views"])[:3]
     lines = [f"📊 <b>Обучение</b>",
              f"Сегодня роликов: <b>{state.daily.get(today, 0)}</b> · твоих оценок за сутки: 👍 {good} / 👎 {bad} · "
-             f"всего оценок: {len(fb)} · примеров: {len(state.refs)} · слежу за просмотрами: {len(state.views)}"]
+             f"всего оценок: {len(fb)} · примеров: {len(all_refs(state))} · слежу за просмотрами: {len(state.views)}"]
     if state.taste:
         lines += ["", "<b>Что я понял о твоём вкусе:</b>", state.taste[:1200]]
     if hits:
