@@ -9275,7 +9275,7 @@
   }
  ],
  "comp": {
-  "since": 6,
+  "since": 7,
   "day": "2026-12-03",
   "n": 3,
   "last_kind": "core"
