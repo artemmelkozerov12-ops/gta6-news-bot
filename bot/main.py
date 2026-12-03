@@ -123,6 +123,13 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
     # точные слова (Whisper medium) — и для субтитров под голос, и для пика мата
     exact = transcribe.words(src, cfg, "exact", a=max(0.0, min(x for x, _ in segs) - 0.5),
                              b=max(y for _, y in segs) + 0.5)
+    if cfg["edit"].get("subtitles") and exact:  # субтитры: слова Whisper правит Gemini, которая слышит звук
+        prx = edit.proxy(src, WORK / f"{base}_subs_360.mp4")
+        fixed = brain.fix_words(prx, exact)
+        prx.unlink(missing_ok=True)
+        if fixed:
+            exact = fixed
+            log(f"   🔤 субтитры: Gemini поправила {len(fixed)} слов")
     frame = d.get("framing")
     if cfg["edit"].get("split") and d.get("layout") == "screen":  # на стриме экран + окошко камеры → «камера + экран»
         frame = {"mode": "split", "x": (frame or {}).get("x", 0.66)}
@@ -159,7 +166,7 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
             main.unlink(missing_ok=True)
             return None
     # пик мата — точным Whisper и только по кускам, что вошли в ролик
-    beeps = edit.bleeps(p, exact + edit.curse_words(d), cfg)
+    beeps = edit.bleeps(p, [w[:3] for w in exact] + edit.curse_words(d), cfg)
     files = edit.versions(main, beeps, cfg, base, users.profile(state, cfg, deliver.FOR)["banner"])
     main.unlink(missing_ok=True)
     recipe = {"type": "story", "to": deliver.FOR, "vod": vod["id"], "a": c["a"], "b": c["b"], "caption": caption,

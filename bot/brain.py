@@ -165,6 +165,32 @@ class Brain:
         return ("\n\nВКУС АВТОРА КАНАЛА — выведен из его оценок готовых роликов, учитывай ОБЯЗАТЕЛЬНО (то, что ему "
                 f"не нравится, — ok=false / низкая оценка):\n{t}") if t else ""
 
+    def fix_words(self, video: Path, words: list) -> list | None:
+        """Субтитры: Gemini слушает кусок и исправляет слова Whisper (суржик/укр/рус — как СКАЗАНО, без перевода),
+        отмечает 1–2 ключевых слова в фразе. → [(слово, начало, конец, ключевое)] или None."""
+        if not words:
+            return []
+        schema = {"type": "object", "properties": {"words": {"type": "array", "items": {"type": "object", "properties": {
+            "i": {"type": "integer"}, "text": {"type": "string"}, "key": {"type": "boolean"}},
+            "required": ["i", "text", "key"]}}}, "required": ["words"]}
+        lst = "\n".join(f"{i}: {w}@{a:.2f}" for i, (w, a, _) in enumerate(words))
+        r = self._ask(video, self.cfg["subs_prompt"], f"Слова Whisper (номер: слово@секунда от начала видео):\n{lst}",
+                      schema)
+        if not r:
+            return None
+        fixed = {}
+        for x in r.get("words") or []:
+            try:
+                fixed[int(x["i"])] = (str(x.get("text", "")).strip(), bool(x.get("key")))
+            except (KeyError, TypeError, ValueError):
+                continue
+        out = []
+        for i, (w, a, b) in enumerate(words):
+            t, k = fixed.get(i, (w, False))
+            if t:
+                out.append((fix_spelling(t, self.cfg), a, b, k))
+        return out
+
     def ask_text(self, system: str, user: str, schema: dict, video: Path | None = None) -> dict | None:
         """Правка ролика по просьбе пользователя (текст + по возможности видео куска) → JSON по схеме."""
         d = self._ask(video, system, user, schema)

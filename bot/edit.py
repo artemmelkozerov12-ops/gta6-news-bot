@@ -311,14 +311,18 @@ def subtitle_events(p: dict, words: list, cfg: dict) -> list[tuple[str, str, flo
     out, off = [], 0.0
     for a, b in _segments(p):
         seg = []
-        for w, ws, we in words:
+        for wd in words:
+            w, ws, we = wd[0], wd[1], wd[2]
+            key = len(wd) > 3 and wd[3]
             if a - 0.05 <= ws < b:
-                clean = re.sub(r"[^\w*-]", "", w).upper()
+                clean = re.sub(r"[^\w* -]", "", w).upper().strip()
                 if not clean:
                     continue
                 low = clean.lower()
                 if rx.match(low) or (anywhere and anywhere.search(low)) or "*" in low:
                     clean = clean[0] + "*" * max(2, len(clean) - 2) + clean[-1] if len(clean) > 2 else clean[0] + "*"
+                if key:  # ключевое слово — жёлтым (как в топовых нарезках)
+                    clean = "{\\c&H0000E6FF&}" + clean + "{\\c&H00FFFFFF&}"
                 seg.append((clean, off + (ws - a) / sp, off + (min(we, b) - a) / sp))
         for i, (txt, s, e) in enumerate(seg):
             nxt = seg[i + 1][1] if i + 1 < len(seg) else e + 0.35
