@@ -3186,9 +3186,9 @@
   },
   "137648037": {
    "title": "Васілій Алібабаєвіч Німий і Новий костюмчик",
-   "next": 20,
+   "next": 22,
    "sent": 2,
-   "done": false,
+   "done": true,
    "cands": [
     {
      "a": 830.0,
@@ -18969,7 +18969,7 @@
   "taste_dirty": false,
   "taste_dirty_users": [],
   "drop_members_0312": true,
-  "views_check": "2026-12-04T02:03:35.281265+00:00"
+  "views_check": "2026-12-04T02:34:08.416570+00:00"
  },
  "feedback": [
   {
