@@ -550,6 +550,8 @@ def tick() -> None:
                 continue
             user = m.get("user", users.OWNER)
             telegram.use(users.chats(state).get(user, ""))
+            cfg["edit"]["_mark"] = cfg["edit"].get("watermark", "") if user == users.OWNER else \
+                state.members.get(user, {}).get("watermark", "")  # правки — со знаком владельца ролика
             pk = lambda mid: users.pk(user, mid)
             if "link" in m:  # «✏️ Исправить»: ответ на вопрос бота = правка того же ролика
                 if pk(m["to"]) in state.posts:
@@ -658,6 +660,8 @@ def tick() -> None:
     finally:
         deliver.FOR = cur
         cfg["_taste"], cfg["_seed"] = taste.prompt(state, cur), cur == users.OWNER
+        cfg["edit"]["_mark"] = cfg["edit"].get("watermark", "") if cur == users.OWNER else \
+            state.members.get(cur, {}).get("watermark", "")
         telegram.use("")
 
 
