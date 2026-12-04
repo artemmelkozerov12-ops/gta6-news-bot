@@ -322,6 +322,7 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
         if send:  # кому достанется ролик из этого куска: у кого больше не хватает (у каждого свой вкус)
             deliver.FOR = users.target(state, cfg, deliver.queue_mode(cfg), today(cfg)) or users.OWNER
             cfg["_taste"], cfg["_seed"] = taste.prompt(state, deliver.FOR), deliver.FOR == users.OWNER
+            cfg["edit"]["_mark"] = cfg["edit"].get("watermark", "") if deliver.FOR == users.OWNER else                 state.members.get(deliver.FOR, {}).get("watermark", "")  # знак — у каждого свой
             od = state.flags.get("order") or {}
             cfg["_order"] = od.get("text", "") if deliver.FOR == users.OWNER else ""
             if od:
@@ -533,7 +534,7 @@ def tick() -> None:
                 if k:
                     telegram.allowed = {v: u for u, v in users.chats(state).items() if v}
                     p = users.profile(state, cfg, k)
-                    state.flags[f"owe_{k}"] = p["per_day"]  # первые ролики — сразу, не дожидаясь утра
+                    state.flags[f"owe_{k}"] = int(cfg["formats"].get("guest_first", p["per_day"]))  # сразу, не ждать утра
                     telegram.reply(f"👋 Привет! Я делаю нарезки со стримов Колотая. Первые {p['per_day']} роликов "
                                    f"начну присылать прямо сейчас — по одному, как будут готовы. Дальше — каждый день "
                                    f"по {p['per_day']}: днём сразу, как готовы, ночные — в 7:00. К каждому ролику 3 видео: "

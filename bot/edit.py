@@ -540,8 +540,9 @@ def render(src: Path, p: dict, caption: str, out: Path, cfg: dict, end_text: str
         events = [("Title", pos + cap, 0.0, max(hd, float(cfg["edit"].get("title_secs", 2.5))))]
     else:
         events = [("Hook", caption.replace("*", ""), 0.0, hd)]
-    if cfg["edit"].get("watermark"):  # водяной знак — весь ролик
-        events.append(("Mark", str(cfg["edit"]["watermark"]), 0.0, total))
+    mark = cfg["edit"].get("_mark", cfg["edit"].get("watermark"))  # у каждого получателя свой знак
+    if mark:  # водяной знак — весь ролик
+        events.append(("Mark", str(mark), 0.0, total))
     if words and cfg["edit"].get("subtitles"):
         subs = subtitle_events(p, words, cfg)
         if split:  # в «камера+экран» субтитры чуть ниже стыка
