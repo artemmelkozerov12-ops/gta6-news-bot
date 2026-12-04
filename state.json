@@ -22375,10 +22375,10 @@
  "flags": {
   "now3_3011": true,
   "owe": 1,
-  "taste_dirty": false,
+  "taste_dirty": true,
   "taste_dirty_users": [],
   "drop_members_0312": true,
-  "views_check": "2026-12-04T12:07:46.150365+00:00",
+  "views_check": "2026-12-04T12:37:50.372310+00:00",
   "comp_day": "2026-12-04"
  },
  "feedback": [
@@ -22740,7 +22740,8 @@
     "framing": "close"
    },
    "to": "owner",
-   "ts": "2026-12-04T11:29:08.418542+00:00"
+   "ts": "2026-12-04T11:29:08.418542+00:00",
+   "views": 149
   },
   {
    "pid": "p1796377301795",
@@ -22848,7 +22849,15 @@
   "p1796382421417": {
    "url": "https://vt.tiktok.com/ZSss6aexS/",
    "added": "2026-12-04T11:32:49.818432+00:00",
-   "checks": []
+   "checks": [
+    {
+     "views": 149,
+     "likes": 4,
+     "comments": 0,
+     "shares": 0,
+     "at": "2026-12-04T12:37:50.372334+00:00"
+    }
+   ]
   }
  }
 }
