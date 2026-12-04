@@ -4854,7 +4854,7 @@
    "title": "Після Боя Кочегар і Василь",
    "next": 7,
    "sent": 2,
-   "done": false,
+   "done": true,
    "cands": [
     {
      "a": 780.0,
@@ -18925,7 +18925,7 @@
   "taste_dirty": false,
   "taste_dirty_users": [],
   "drop_members_0312": true,
-  "views_check": "2026-12-04T00:00:37.229475+00:00"
+  "views_check": "2026-12-04T00:30:55.147957+00:00"
  },
  "feedback": [
   {
