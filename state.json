@@ -3580,9 +3580,9 @@
   },
   "137440403": {
    "title": "Бобер(Закодований)+Мавпа (Повна хата Евелінів)",
-   "next": 22,
+   "next": 24,
    "sent": 3,
-   "done": false,
+   "done": true,
    "cands": [
     {
      "a": 140.0,
@@ -19503,7 +19503,7 @@
   "taste_dirty": false,
   "taste_dirty_users": [],
   "drop_members_0312": true,
-  "views_check": "2026-12-04T04:35:13.893520+00:00"
+  "views_check": "2026-12-04T05:06:31.350368+00:00"
  },
  "feedback": [
   {
