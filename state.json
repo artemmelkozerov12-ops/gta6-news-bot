@@ -5171,7 +5171,7 @@
    "title": "Суд над Бобром",
    "next": 6,
    "sent": 1,
-   "done": false,
+   "done": true,
    "cands": [
     {
      "a": 1230.0,
@@ -5223,8 +5223,7 @@
     }
    ],
    "retry1": true,
-   "pass2": true,
-   "more": true
+   "pass2": true
   },
   "136344405": {
    "title": "Повна Хата Евелінів + Бобр",
