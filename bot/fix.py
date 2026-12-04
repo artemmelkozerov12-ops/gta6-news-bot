@@ -9,6 +9,7 @@ from __future__ import annotations
 import html
 import json
 import re
+from pathlib import Path
 
 from . import compile, deliver, edit, kick, learn, telegram, transcribe, users
 from .brain import Brain
@@ -52,8 +53,9 @@ def handle(msg: dict, state: State, cfg: dict, brain: Brain, http: Http) -> None
     pid = state.posts.get(users.pk(user, msg.get("reply_to") or 0))
     low = msg["text"].strip().lower()
     url = learn.URL.search(msg["text"])
-    if user == users.OWNER and ("обучение" in low and len(low) < 20 or low in ("/learn", "/stats")):
-        telegram.menu(learn.report(state, cfg, deliver._now(cfg).strftime("%Y-%m-%d")))
+    if "обучение" in low and len(low) < 20 or low in ("/learn", "/stats"):
+        telegram.use(users.chats(state).get(user, ""))
+        telegram.menu(learn.report(state, cfg, deliver._now(cfg).strftime("%Y-%m-%d"), user))
         return
     if user == users.OWNER and "найти момент" in low and len(low) < 20:
         telegram.ask("🔎 Что найти? Например: «найди, где Вамос злится», «где бабушка ругается», «где кто-то падает».",
@@ -65,15 +67,15 @@ def handle(msg: dict, state: State, cfg: dict, brain: Brain, http: Http) -> None
         telegram.reply(f"🔎 Ищу: «{q[:120]}». Пришлю, как найду (обычно 15–60 минут). Пока ищу — обычные ролики ждут.",
                        msg["id"])
         return
-    if user == users.OWNER and url and pid:  # ссылка на выложенный ролик → слежу за просмотрами
+    if url and pid:  # ссылка на выложенный ролик → слежу за просмотрами
         learn.track(url.group(0), pid, state)
         telegram.reply("👀 Слежу за просмотрами: проверю через час и через сутки — бот будет учиться на зрителях.",
                        msg["id"])
         return
-    if user == users.OWNER and url and not msg.get("reply_to"):  # пример идеального ролика
+    if url and not msg.get("reply_to"):  # пример идеального ролика
         telegram.reply("🎓 Разбираю пример — минута-две…", msg["id"])
         note = learn.URL.sub("", msg["text"]).strip()
-        telegram.reply(learn.add_reference(url.group(0), note, state, cfg, brain), msg["id"])
+        telegram.reply(learn.add_reference(url.group(0), note, state, cfg, brain, user), msg["id"])
         return
     if user == users.OWNER and not msg.get("reply_to") and re.match(r"^/?(пригласить|invite)", msg["text"].lower()):
         code, bot = users.invite(state), telegram.me()
@@ -202,6 +204,47 @@ def story(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Ht
     finally:
         src.unlink(missing_ok=True)
     return f"✅ {html.escape(e.get('answer') or 'Готово')}" if ok else "⚠️ Переделал, но Telegram не принял видео."
+
+
+def subs(rec: dict, state: State, cfg: dict, brain: Brain, http: Http) -> Path | None:
+    """Тот же ролик, но с субтитрами под голос (слова Whisper/Groq правит Gemini). → файл для TikTok или None."""
+    import copy
+
+    vod = next((v for v in kick.vods(http, cfg["channel"]["slug"]) if v["id"] == rec["vod"]), None)
+    if not vod or rec.get("type") != "story":
+        return None
+    WORK.mkdir(exist_ok=True)
+    OUT.mkdir(exist_ok=True)
+    src = WORK / f"subs_{vod['id']}_{int(rec['a'])}.mp4"
+    kick.cut(vod, rec["a"], rec["b"], src)
+    try:
+        dur = edit.duration(src)
+        d = dict(rec["d"])
+        st = [x for x in d.get("story") or []] + ([d["hook"]] if d.get("hook") else [])
+        a = max(0.0, min(float(x["start"]) for x in st) - 2) if st else 0.0
+        b = max(float(x["end"]) for x in st) + 2 if st else dur
+        words = transcribe.words(src, cfg, "exact", a=a, b=b)
+        prx = edit.proxy(src, WORK / f"{src.stem}_360.mp4")
+        fixed = brain.fix_words(prx, words)
+        prx.unlink(missing_ok=True)
+        p = edit.plan(d, words, cfg, dur)
+        if not p:
+            return None
+        c2 = copy.deepcopy(cfg)
+        c2["edit"]["subtitles"] = True
+        base = f"subs_{vod['start']:%m%d}_{int(rec['a'])}"
+        main = edit.render(src, p, rec.get("caption") or d.get("caption", ""), WORK / f"{base}_main.mp4", c2,
+                           end_text=rec.get("end_text", ""), frame=d.get("framing"), shots=edit.shots_of(d, dur),
+                           words=fixed or words, dark=d.get("dark") if cfg["edit"].get("dark", True) else None)
+        beeps = edit.bleeps(p, [w[:3] for w in (fixed or words)] + edit.curse_words(d), cfg)
+        out = edit.versions(main, beeps, cfg, base, users.profile(state, cfg, rec.get("to", users.OWNER))["banner"])
+        main.unlink(missing_ok=True)
+        for k, f in out.items():
+            if k != "tiktok":
+                f.unlink(missing_ok=True)
+        return out["tiktok"]
+    finally:
+        src.unlink(missing_ok=True)
 
 
 def comp(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Http) -> str | None:

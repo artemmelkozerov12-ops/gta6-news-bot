@@ -59,7 +59,7 @@ def stats(url: str) -> dict | None:
         return None
 
 
-def add_reference(url: str, note: str, state: State, cfg: dict, brain) -> str:
+def add_reference(url: str, note: str, state: State, cfg: dict, brain, user: str = "owner") -> str:
     """Идеальный ролик автора → карточка стиля. → ответ пользователю."""
     from . import edit
 
@@ -77,7 +77,7 @@ def add_reference(url: str, note: str, state: State, cfg: dict, brain) -> str:
         return "⛔ Gemini сейчас занята — пришли ссылку ещё раз чуть позже."
     card.pop("model", None)
     state.refs = [r for r in state.refs if r.get("url") != url][-19:] + [
-        {"url": url, "note": note[:200], "card": card, "stats": st, "ts": utcnow().isoformat()}]
+        {"url": url, "note": note[:200], "card": card, "stats": st, "to": user, "ts": utcnow().isoformat()}]
     state.flags["taste_dirty"] = True
     state.flags["taste_fresh"] = True
     les = "\n".join(f"• {x}" for x in card.get("lessons", [])[:6])
@@ -135,9 +135,9 @@ def track(url: str, pid: str, state: State) -> None:
     state.views[pid] = {"url": url, "added": utcnow().isoformat(), "checks": []}
 
 
-def check_views(state: State) -> int:
-    """Обновить цифры роликов, которым пора (1 ч, 24 ч после ссылки). → сколько обновлено."""
-    now, n = utcnow(), 0
+def check_views(state: State) -> list[tuple[str, dict, int]]:
+    """Обновить цифры роликов, которым пора (1 ч, 24 ч после ссылки). → [(id рецепта, цифры, через сколько ч)]."""
+    now, n = utcnow(), []
     for pid, v in list(state.views.items()):
         added = v["added"]
         due = [h for h in (1, 24) if (now - _dt(added)) >= timedelta(hours=h)]
@@ -150,10 +150,27 @@ def check_views(state: State) -> int:
                 if f.get("pid") == pid:
                     f["views"] = s["views"]
             state.flags["taste_dirty"] = True
-            n += 1
+            n.append((pid, s, 1 if len(v["checks"]) == 1 else 24))
     old = (now - timedelta(days=14)).isoformat()
     state.views = {k: v for k, v in state.views.items() if v["added"] >= old}
     return n
+
+
+def views_note(state: State, pid: str, s: dict, hours: int) -> str:
+    """Сообщение автору: сколько набрал ролик и как это по сравнению с остальными — и что бот из этого берёт."""
+    rec = state.recipes.get(pid, {})
+    title = ((rec.get("d") or {}).get("caption") or rec.get("title") or "ролик").replace("*", "")
+    same = [v["checks"][-1]["views"] for k, v in state.views.items() if k != pid and v.get("checks")]
+    avg = sum(same) / len(same) if same else 0
+    cmp = ""
+    if avg:
+        r = s["views"] / max(avg, 1)
+        cmp = (f" — это в {r:.1f}× больше среднего твоих 🔥 Бот возьмёт этот ролик за образец." if r >= 1.5 else
+               f" — это в {1 / max(r, 0.01):.1f}× меньше среднего. Бот учтёт: такие моменты брать реже." if r <= 0.67
+               else " — на уровне среднего.")
+    er = (s["likes"] + s["shares"] * 2 + s["comments"] * 3) / max(s["views"], 1) * 100
+    return (f"📈 <b>«{title[:60]}»</b> через {hours} ч: 👁 {s['views']:,} · ❤️ {s['likes']:,} · 🔁 {s['shares']:,} · "
+            f"💬 {s['comments']:,} (вовлечённость {er:.1f}%){cmp}").replace(",", " ")
 
 
 def _dt(s: str):
@@ -174,15 +191,16 @@ def all_refs(state: State) -> list[dict]:
     return [r for r in extra if r.get("url") not in seen] + state.refs
 
 
-def prompt(state: State) -> str:
-    """Для подсказок Gemini: уроки из примеров автора + что залетело у зрителей."""
+def prompt(state: State, user: str = "owner") -> str:
+    """Для подсказок Gemini: уроки из примеров ЭТОГО человека + что залетело у его зрителей (у каждого своё)."""
     parts = []
-    refs = all_refs(state)
+    refs = [r for r in all_refs(state) if r.get("to", "owner") == user or r.get("comp")]
     les = [x for r in refs[-12:] for x in r["card"].get("lessons", [])[:3]]
     if les:
         parts.append("Уроки из ИДЕАЛЬНЫХ роликов, которые прислал автор (делай так же):\n" +
                      "\n".join(f"- {x}" for x in les[-18:]))
-    hits = sorted((f for f in state.feedback if f.get("views")), key=lambda f: -f["views"])
+    hits = sorted((f for f in state.feedback if f.get("views") and f.get("to", "owner") == user),
+                  key=lambda f: -f["views"])
     if hits:
         parts.append("Что реально залетело у ЗРИТЕЛЕЙ (просмотры — главный сигнал):\n" + "\n".join(
             f"- {f['views']} просм.: «{f['clip'].get('hook') or f['clip'].get('title', '')}» — "
@@ -190,17 +208,19 @@ def prompt(state: State) -> str:
     return "\n".join(parts)
 
 
-def report(state: State, cfg: dict, today: str) -> str:
-    """«📊 Обучение»: что сделано, чему научился, что залетело."""
-    fb = [f for f in state.feedback if f.get("to", "owner") == "owner"]
+def report(state: State, cfg: dict, today: str, user: str = "owner") -> str:
+    """«📊 Обучение»: что сделано, чему научился, что залетело (у каждого — своё)."""
+    from .taste import rules
+    fb = [f for f in state.feedback if f.get("to", "owner") == user]
+    my_taste = rules(state, user)
     day = [f for f in fb if f.get("ts", "")[:10] >= (utcnow() - timedelta(days=1)).isoformat()[:10]]
     good, bad = sum(f["verdict"] == "good" for f in day), sum(f["verdict"] == "bad" for f in day)
     hits = sorted((f for f in fb if f.get("views")), key=lambda f: -f["views"])[:3]
     lines = [f"📊 <b>Обучение</b>",
              f"Сегодня роликов: <b>{state.daily.get(today, 0)}</b> · твоих оценок за сутки: 👍 {good} / 👎 {bad} · "
              f"всего оценок: {len(fb)} · примеров: {len(all_refs(state))} · слежу за просмотрами: {len(state.views)}"]
-    if state.taste:
-        lines += ["", "<b>Что я понял о твоём вкусе:</b>", state.taste[:1200]]
+    if my_taste:
+        lines += ["", "<b>Что я понял о твоём вкусе:</b>", my_taste[:1200]]
     if hits:
         lines += ["", "<b>Залетело у зрителей:</b>"] + [
             f"• {f['views']} просм. — «{f['clip'].get('hook') or f['clip'].get('title', '')}»" for f in hits]

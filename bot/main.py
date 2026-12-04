@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 
 from . import compile, deliver, edit, fix, kick, learn, moments, taste, telegram, transcribe, users
-from .brain import Brain
+from .brain import Brain, fix_letters, fix_spelling
 from .media import loudness_track
 from .state import State
 from .util import ROOT, Http, load_config, load_dotenv, log, push_state, utcnow
@@ -224,6 +224,13 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
     if check != "none":  # проверка: понятно ли без контекста, есть ли завязка и развязка
         prx = edit.proxy(main, WORK / f"{base}_main_360.mp4")
         rv = brain.review(prx)
+        for _ in range(3):  # Gemini перегружена — ролик уже смонтирован, жалко выбрасывать: ещё пара попыток
+            if rv is not None:
+                break
+            log("   ⏳ проверка зрителем не ответила — повторю через 2 мин")
+            time.sleep(120)
+            brain.rest = {k: v for k, v in brain.rest.items() if v - time.monotonic() > 3600}  # короткие паузы — сброс
+            rv = brain.review(prx)
         prx.unlink(missing_ok=True)
     if check != "none" and rv is None:  # все модели заняты: без проверки не отправляем (раньше уходило как есть)
         log("   ⏭ проверка зрителем не ответила — ролик не шлю непроверенным")
@@ -248,6 +255,16 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
         if not ok:
             main.unlink(missing_ok=True)
             return None
+        fixcap = str(rv.get("caption_fix") or "").strip()
+        if rv.get("caption_ok") is False and 2 <= len(fixcap.split()) <= 9:  # надпись врёт — перемонтировать с честной
+            log(f"   ✍️ надпись не про ролик — меняю на «{fixcap}»")
+            caption = fix_spelling(fix_letters(fixcap), cfg).upper()
+            d["caption"] = caption
+            main = edit.render(src, p, caption, WORK / f"{base}_main.mp4", cfg, end_text=end_text,
+                               names=bool(cfg["formats"].get("names")), frame=frame,
+                               shots=None if (frame or {}).get("mode") == "split" else edit.shots_of(d, edit.duration(src)),
+                               words=exact, dark=d.get("dark") if cfg["edit"].get("dark", True) else None)
+        d["_panel"] = rv.get("panel") or []  # комиссию — в подпись ролика (видно, что оценка работает)
     # пик мата — точным Whisper и только по кускам, что вошли в ролик
     beeps = edit.bleeps(p, [w[:3] for w in exact] + edit.curse_words(d), cfg)
     prof = users.profile(state, cfg, deliver.FOR)
@@ -348,7 +365,10 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
                 d = dict(d, ok=False)
             e_ = cfg["edit"]
             length = sum(y - x for x, y in stt) / float(e_["speed"])
-            if not why and stt and not d.get("series") and length > float(e_["max_video"]) * float(e_.get("max_over", 1.5)):
+            if d.get("score", 0) >= 9 and length > float(e_["max_video"]):  # очень сильный момент — можно до минуты
+                d["_max"] = float(e_.get("max_strong", 60))
+            if not why and stt and not d.get("series") and \
+                    length > float(d.get("_max") or float(e_["max_video"]) * float(e_.get("max_over", 1.5))):
                 log(f"   ⏭ история {length:.0f} с — слишком длинная (до скачивания)")
                 d = dict(d, ok=False)
         if d["ok"] and d["score"] >= cfg["schedule"]["min_score"] and cfg["moments"].get("fast_select"):
@@ -384,7 +404,9 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
                     cfg["_order"] = ""
                 made += 1
                 st["sent"] += 1
-                if deliver.FOR == users.OWNER:
+                if not deliver.daytime(cfg) and deliver.morning(cfg):
+                    pass  # ночной ролик — в утреннюю пачку, дневной лимит не трогает
+                elif deliver.FOR == users.OWNER:
                     state.daily[today(cfg)] = state.daily.get(today(cfg), 0) + 1
                 else:
                     dd = state.members[deliver.FOR].setdefault("daily", {})
@@ -535,6 +557,20 @@ def tick() -> None:
                     state.bad_prompts[pk(m["bad"])] = pid
                     taste.add(state, pid, "bad")  # даже если не напишет почему
                 continue
+            if "subs" in m:  # «🔤 С субтитрами»: та же нарезка с субтитрами — отдельным видео под роликом
+                pid = state.posts.get(pk(m["subs"]))
+                rec = state.recipes.get(pid) if pid else None
+                out = fix.subs(rec, state, cfg, CTX["brain"], CTX["http"]) if rec else None
+                if out:
+                    ids = telegram._send_video(out, "🔤 <b>С субтитрами</b> (для TikTok). Выложишь — жми «Выложено» "
+                                                    "под роликом, уберу обе версии.")
+                    out.unlink(missing_ok=True)
+                    rec.setdefault("ids", []).extend(i for i in ids if i)
+                    for i in ids:
+                        state.posts[pk(i)] = pid
+                else:
+                    telegram.reply("⚠️ Не получилось сделать версию с субтитрами (запись удалена или Gemini занята).")
+                continue
             if "liked" in m:  # «✅ Выложено» = понравилось
                 pid = state.posts.get(pk(m["liked"]))
                 if pid:
@@ -561,7 +597,13 @@ def tick() -> None:
             day_s = now.strftime("%Y-%m-%d")
             if state.flags.get("views_check", "") < (utcnow() - timedelta(minutes=30)).isoformat():
                 state.flags["views_check"] = utcnow().isoformat()
-                if learn.check_views(state):
+                upd = learn.check_views(state)
+                for vpid, vs, hrs in upd:  # отчёт: что набрал ролик и что бот из этого берёт
+                    who = state.recipes.get(vpid, {}).get("to", users.OWNER)
+                    telegram.use(users.chats(state).get(who, ""))
+                    telegram.message(learn.views_note(state, vpid, vs, hrs))
+                    telegram.use("")
+                if upd:
                     state.save()
                     push_state()
             to = str(cfg["schedule"].get("day_to") or "")

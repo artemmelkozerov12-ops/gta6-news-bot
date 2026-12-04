@@ -116,7 +116,8 @@ OFF, ON = "⬜", "✅"
 def _kb(done: bool) -> dict:
     return {"inline_keyboard": [[{"text": f"{ON if done else OFF} Выложено", "callback_data": "posted"},
                                  {"text": "✏️ Исправить", "callback_data": "fix"},
-                                 {"text": "👎 Плохо", "callback_data": "bad"}]]}
+                                 {"text": "👎 Плохо", "callback_data": "bad"}],
+                                [{"text": "🔤 С субтитрами", "callback_data": "subs"}]]}
 
 
 def _status(title: str, done: bool) -> str:
@@ -185,7 +186,10 @@ def _on_press(q: dict) -> None:
     user = allowed.get(str((q.get("from") or {}).get("id")))
     cid = str((msg.get("chat") or {}).get("id", ""))
     if user and msg:
-        if key == "bad":
+        if key == "subs":
+            inbox.put({"subs": msg["message_id"], "user": user})
+            note = "Делаю версию с субтитрами — пару минут"
+        elif key == "bad":
             r = httpx.post(_api("sendMessage"), data={
                 "chat_id": cid, "parse_mode": "HTML",
                 "text": "👎 Почему не нравится? Напиши <b>ответом на это сообщение</b> — например: «скучно, ни о чём», "
@@ -325,7 +329,11 @@ def hms(t: float) -> str:
 def captions(d: dict, cand: dict, vod: dict, beeps: list, start_abs: float, cfg: dict) -> list[str]:
     e = html.escape
     alt = "\n".join(f"{i}) {e(h)}" for i, h in enumerate(d.get("hooks_alt", [])[:3], 1))
-    info = (f"⭐ {d['score']}/10 · {e(d.get('why', ''))}\n"
+    pn = d.get("_panel") or []
+    panel = ("🧑‍🤝‍🧑 " + " · ".join(f"{e(str(x.get('who', ''))[:12])}: " + (
+        "досмотрел" if float(x.get("swipe_at", 0) or 0) < 0 else f"ушёл на {x.get('swipe_at')} с") +
+        (" 👍" if x.get("like") else "") for x in pn) + "\n") if pn else ""
+    info = (f"⭐ {d['score']}/10 · {e(d.get('why', ''))}\n{panel}"
             f"🎯 {e(cand['source'])}: {e(cand['signal'])}\n"
             f"🕒 в записи {hms(start_abs)} · «{e(vod['title'][:60])}»")
     tiktok = (f"🎵 <b>TikTok</b>\n<code>{e(d['tiktok_desc'])}</code>\n\n"

@@ -92,9 +92,26 @@ def join(state: State, code: str, chat_id: str, name: str, cfg: dict) -> str | N
     return k
 
 
+def _daytime(cfg: dict) -> bool:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    s = cfg["schedule"]
+    if not s.get("day_to"):
+        return True
+    now = datetime.now(ZoneInfo(s["tz"]))
+    f = tuple(int(x) for x in str(s.get("day_from", "07:00")).split(":"))
+    t = tuple(int(x) for x in str(s["day_to"]).split(":"))
+    return f <= (now.hour, now.minute) < t
+
+
 def need(state: State, cfg: dict, user: str, morning: bool, today: str) -> int:
-    """Сколько ещё роликов сделать этому пользователю (утренний режим — до полной очереди, иначе — за сегодня)."""
+    """Сколько ещё роликов сделать этому пользователю. Днём (7–23) — до дневного лимита (ролики сразу уходят);
+    ночью — до утренней пачки в очереди (ночные ролики НЕ съедают дневной лимит — 04.12 из-за этого днём было пусто)."""
     p = profile(state, cfg, user)
+    if not morning and cfg["schedule"].get("day_to") and not _daytime(cfg):
+        batch = min(p["per_day"], int(cfg["schedule"].get("morning_batch", 8)))
+        return batch - sum(1 for it in state.queue if it.get("to", OWNER) == user)
     if morning:
         return p["per_day"] - sum(1 for it in state.queue if it.get("to", OWNER) == user)
     daily = state.daily.get(today, 0) if user == OWNER else state.members[user].get("daily", {}).get(today, 0)

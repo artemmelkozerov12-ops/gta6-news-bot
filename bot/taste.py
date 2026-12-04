@@ -74,11 +74,10 @@ def prompt(state: State, user: str = OWNER) -> str:
     bad = [f for f in fb if f["verdict"] == "bad" and f.get("comment")][-12:]
     good = [f for f in fb if f["verdict"] == "good"][-8:]
     parts = [rules(state, user)] if rules(state, user) else []
-    if user == OWNER:
-        from . import learn
-        lp = learn.prompt(state)
-        if lp:
-            parts.append(lp)
+    from . import learn
+    lp = learn.prompt(state, user)  # у каждого свои примеры и свои зрители
+    if lp:
+        parts.append(lp)
     if bad:
         parts.append("Свежие ролики, которые автор назвал ПЛОХИМИ (не повторяй эти ошибки!):\n" + "\n".join(
             f"- «{f['clip'].get('hook') or f['clip'].get('title', '')}» — {f['comment']}" for f in bad))

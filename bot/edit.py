@@ -127,11 +127,11 @@ def plan(d: dict, words: list, cfg: dict, win_dur: float) -> dict | None:
     if total() < e["min_video"] - 0.3:
         return None
     # сильно длиннее максимума — не годится: обрезка с начала выкидывала лучший момент (30.11: плойка)
-    if total() > e["max_video"] * float(e.get("max_over", 1.5)):
+    if total() > float(d.get("_max") or e["max_video"] * float(e.get("max_over", 1.5))):
         log(f"   ⏭ история {total():.0f} с — слишком длинная, обрезать без потери смысла нельзя")
         return None
     # чуть длиннее — режем с начала истории (концовку не трогаем)
-    while total() > e["max_video"] and merged:
+    while total() > float(d.get("_max") or e["max_video"]) and merged:
         over = (total() - e["max_video"]) * sp + 0.05
         a, b = merged[0]
         if b - a - over > 2.0:
@@ -217,9 +217,38 @@ def track_x(src: Path, a: float, b: float, cw: int, target=None) -> list[tuple[f
     return out[::2] if len(out) > 2 else out
 
 
+_yn = []
+
+
+def _yunet():
+    """Детектор лиц YuNet (OpenCV, модель assets/models — проверена по хешу 04.12): точнее Haar, видит профиль,
+    даёт точку носа. Нет модели — None (тогда старый Haar)."""
+    if not _yn:
+        import cv2
+
+        src = ROOT / "assets" / "models" / "face_detection_yunet_2023mar.onnx"
+        try:
+            dst = Path(tempfile.gettempdir()) / "kcb_yunet.onnx"  # OpenCV не открывает пути с кириллицей
+            if not dst.exists() or dst.stat().st_size != src.stat().st_size:
+                shutil.copy(src, dst)
+            _yn.append(cv2.FaceDetectorYN.create(str(dst), "", (960, 540), 0.6, 0.3, 50))
+        except Exception as e:
+            log(f"   YuNet не загрузился ({type(e).__name__}) — Haar")
+            _yn.append(None)
+    return _yn[0]
+
+
 def _faces(g, sx: float) -> list[tuple[float, float]]:
+    """Лица на кадре → [(x носа, ширина лица)] в координатах исходного кадра (× sx). g — BGR (YuNet) или серый (Haar)."""
     import cv2
 
+    if g.ndim == 3:
+        yn = _yunet()
+        if yn is not None:
+            yn.setInputSize((g.shape[1], g.shape[0]))
+            _, f = yn.detect(g)
+            return [] if f is None else [(float(r[8]) * sx, float(r[2]) * sx) for r in f]
+        g = cv2.cvtColor(g, cv2.COLOR_BGR2GRAY)
     front, profile = _detectors()
     out = []
     for (x, y, w, h) in front.detectMultiScale(g, 1.1, 5, minSize=(40, 40)):
@@ -231,58 +260,66 @@ def _faces(g, sx: float) -> list[tuple[float, float]]:
     return out
 
 
+def _frames(path: Path, a: float | None, b: float | None, fps: float, w: int, h: int):
+    cmd = [FF, "-v", "error"] + (["-ss", f"{a:.2f}", "-t", f"{b - a:.2f}"] if a is not None else []) + \
+        ["-i", str(path), "-vf", f"fps={fps},scale={w}:{h}", "-pix_fmt", "bgr24", "-f", "rawvideo", "-"]
+    raw = subprocess.run(cmd, capture_output=True).stdout
+    fr = np.frombuffer(raw, dtype=np.uint8)
+    return fr[: len(fr) // (w * h * 3) * w * h * 3].reshape(-1, h, w, 3)
+
+
 def face_ratio(path: Path, fps: float = 1.0) -> float:
     """Доля кадров готового ролика, где видно хотя бы одно лицо (камера не показывает пустоту)."""
-    raw = subprocess.run([FF, "-v", "error", "-i", str(path), "-vf", f"fps={fps},scale=540:960,format=gray",
-                          "-f", "rawvideo", "-"], capture_output=True).stdout
-    fr = np.frombuffer(raw, dtype=np.uint8)
-    fr = fr[: len(fr) // (540 * 960) * 540 * 960].reshape(-1, 960, 540)
+    fr = _frames(path, None, None, fps, 540, 960)
     if not len(fr):
         return 1.0
-    hit = sum(1 for g in fr if any(w >= 40 for _, w in _faces(g, 1.0)))
-    return hit / len(fr)
+    return sum(1 for g in fr if any(w >= 40 for _, w in _faces(g, 1.0))) / len(fr)
 
 
 def _follow(src: Path, a: float, b: float, cw: int, target) -> list[tuple[float, float]]:
-    fps = 5
-    raw = subprocess.run([FF, "-v", "error", "-ss", f"{a:.2f}", "-t", f"{b - a:.2f}", "-i", str(src), "-vf",
-                          f"fps={fps},scale=960:540,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout
-    frames = np.frombuffer(raw, dtype=np.uint8)
-    frames = frames[: len(frames) // (960 * 540) * 960 * 540].reshape(-1, 540, 960)
+    """Камера-оператор: «невидимая точка» на носу того, кто говорит; кадр плавно ведёт её. Мелкие движения — не
+    дёргаемся (мёртвая зона), разгон и торможение плавные, а лицо ВСЕГДА целиком в кадре (у края — догоняем)."""
+    fps = 6
+    frames = _frames(src, a, b, fps, 960, 540)
     sx = SRC_W / 960
-    want = []  # где должен быть центр кадра
+    want, widths = [], []
     last_face = None
     for i, g in enumerate(frames):
         tx = target(a + i / fps)
-        faces = [f for f in _faces(g, sx) if f[1] >= 70]  # мелкие «лица» — ложные срабатывания (узор стула и т.п.)
+        faces = [f for f in _faces(g, sx) if f[1] >= 60]  # совсем мелкие — далёкий фон или ложные
         if tx is None:
             tx = last_face if last_face is not None else SRC_W / 2
-        near = [f for f in faces if abs(f[0] - tx) < 420]  # лицо говорящего — ближайшее к его месту
+        near = [f for f in faces if abs(f[0] - tx) < 420]  # говорящий — ближайший к его месту
         if near:
-            # ближе к месту говорящего И к тому, кого уже ведём (не перескакивать на соседа/ложное лицо)
-            cx = min(near, key=lambda f: abs(f[0] - tx) + (0.6 * abs(f[0] - last_face) if last_face else 0))[0]
+            f = min(near, key=lambda f: abs(f[0] - tx) + (0.6 * abs(f[0] - last_face) if last_face else 0))
+            cx, fw = f
             last_face = cx
         elif last_face is not None:  # говорящего не видно — остаёмся на человеке, а не уезжаем в пустоту
-            cx = last_face
+            cx, fw = last_face, widths[-1] if widths else 200
         elif faces:
-            cx = min(faces, key=lambda f: abs(f[0] - tx))[0]
+            cx, fw = min(faces, key=lambda f: abs(f[0] - tx))
             last_face = cx
         else:
-            cx = tx
+            cx, fw = tx, 200
         want.append(cx)
+        widths.append(fw)
     if not want:
         return [(0.0, (SRC_W - cw) / 2)]
     w = np.array(want, dtype=float)
-    k = 7  # медиана — убрать ложные срабатывания детектора
+    k = 5  # медиана — убрать одиночные промахи детектора
     pad = np.pad(w, (k // 2, k // 2), mode="edge")
     w = np.array([np.median(pad[i:i + k]) for i in range(len(w))])
     out, cur, vel = [], w[0], 0.0
-    for i, x in enumerate(w):  # «оператор»: мёртвая зона 50 px, плавный разгон, не быстрее 320 px/с
+    for i, x in enumerate(w):
         err = x - cur
-        if abs(err) < 50:
+        if abs(err) < 35:  # мёртвая зона: голова чуть качнулась — камера стоит
             err = 0.0
-        vel = 0.75 * vel + 0.25 * max(-320 / fps, min(320 / fps, err * 0.35))
+        vel = 0.8 * vel + 0.2 * max(-240 / fps, min(240 / fps, err * 0.3))  # плавно, не быстрее 240 px/с
         cur += vel
+        room = cw / 2 - widths[i] * 0.75  # лицо целиком в кадре: нос не ближе 0,75 ширины лица к краю
+        if room > 0 and abs(x - cur) > room:
+            cur = x - room if x > cur else x + room
+            vel = 0.0
         out.append((i / fps, float(min(max(0.0, cur - cw / 2), SRC_W - cw))))
     return out[::2] if len(out) > 2 else out
 
@@ -445,10 +482,18 @@ def _pieces(segs: list[tuple[Path, float, float]], shots: list[dict] | None, fra
     return out
 
 
-def split_top(cfg: dict) -> int:
-    """Высота верхней половины в «камера + экран» (окошко камеры стрима, растянутое на ширину кадра)."""
+def split_geom(cfg: dict) -> tuple[int, int, int]:
+    """«Камера + игра»: (y верха, высота вебки, высота игры). Вебка ЦЕЛИКОМ сверху, игра ЦЕЛИКОМ (16:9) под ней."""
     bx, by, bw, bh = cfg["edit"].get("cam_box", [0, 0, 625, 351])
-    return round(W * bh / bw / 2) * 2
+    th = round(W * bh / bw / 2) * 2
+    gh = round(W * SRC_H / SRC_W / 2) * 2
+    return max(0, (H - th - gh) // 2 + 60), th, gh
+
+
+def split_top(cfg: dict) -> int:
+    """y стыка вебки и игры (там надпись-заголовок)."""
+    y0, th, _ = split_geom(cfg)
+    return y0 + th
 
 
 def _geom(cfg: dict, cw: int | None = None) -> tuple[int, int]:
@@ -540,17 +585,15 @@ def _compose(segs: list[tuple[Path, float, float]], out: Path, cfg: dict, events
         d = (t - s) / sp
         if (fr or {}).get("mode") == "split":  # «камера + экран»: сверху окошко камеры стрима, снизу сам экран
             bx, by, bw, bh = cfg["edit"].get("cam_box", [0, 0, 625, 351])
-            th = split_top(cfg)
-            sw = round(SRC_H * W / (H - th) / 2) * 2
-            try:
-                fx = float(fr.get("x", 0.66))
-            except (TypeError, ValueError):
-                fx = 0.66
-            sx = int(min(max(bx + bw, fx * SRC_W - sw / 2), SRC_W - sw))
-            fc.append(f"[{i}:v]setpts=(PTS-STARTPTS)/{sp},fps=30,split=2[c{i}][s{i}]")
+            y0, th, gh = split_geom(cfg)
+            fc.append(f"[{i}:v]setpts=(PTS-STARTPTS)/{sp},fps=30,split=4[c{i}][s{i}][k{i}][g{i}]")
             fc.append(f"[c{i}]crop={bw}:{bh}:{bx}:{by},scale={W}:{th}:flags=lanczos[ct{i}]")
-            fc.append(f"[s{i}]crop={sw}:{SRC_H}:{sx}:0,scale={W}:{H - th}:flags=lanczos[sb{i}]")
-            fc.append(f"[ct{i}][sb{i}]vstack,setsar=1[v{i}]")
+            # игра целиком; окошко камеры в её углу размыто (лица уже есть сверху — не дублируем)
+            fc.append(f"[k{i}]crop={bw}:{bh}:{bx}:{by},boxblur=25:4[kb{i}]")
+            fc.append(f"[s{i}][kb{i}]overlay={bx}:{by},scale={W}:{gh}:flags=lanczos[sb{i}]")
+            fc.append(f"[g{i}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=28:6,"
+                      f"eq=brightness=-0.25[bg{i}]")
+            fc.append(f"[bg{i}][ct{i}]overlay=0:{y0}[t{i}];[t{i}][sb{i}]overlay=0:{y0 + th},setsar=1[v{i}]")
         else:
             pcw, px = frame_crop(fr, cfg)
             pfh, ptop = _geom(cfg, pcw)

@@ -59,11 +59,12 @@ REVIEW = {
     "properties": {"clear": {"type": "boolean"}, "has_setup": {"type": "boolean"}, "has_punch": {"type": "boolean"},
                    "ends_well": {"type": "boolean"}, "framing_ok": {"type": "boolean"}, "point": {"type": "boolean"},
                    "taste_ok": {"type": "boolean"}, "retell": {"type": "string"},
+                   "caption_ok": {"type": "boolean"}, "caption_fix": {"type": "string"},
                    "panel": {"type": "array", "items": {"type": "object", "properties": {
                        "who": {"type": "string"}, "swipe_at": {"type": "number"}, "like": {"type": "boolean"},
                        "comment": {"type": "string"}}, "required": ["who", "swipe_at", "like", "comment"]}},
                    "score": {"type": "integer"}, "problem": {"type": "string"}},
-    "required": ["clear", "has_setup", "has_punch", "ends_well", "framing_ok", "point", "taste_ok", "retell", "panel", "score",
+    "required": ["clear", "has_setup", "has_punch", "ends_well", "framing_ok", "point", "taste_ok", "retell", "caption_ok", "caption_fix", "panel", "score",
                  "problem"],
 }
 
@@ -125,7 +126,7 @@ class Brain:
                     code = getattr(e, "code", 0) or 0
                     daily = "PerDay" in str(e) or "limit: 0" in str(e) or (code == 429 and "minute" not in str(e).lower())
                     # перегрузка (503/504) на бесплатном тарифе держится долго — не тратим минуты на каждом куске
-                    pause = 3 * 3600 if daily else (6 * 3600 if code in (400, 404) else (1200 if code >= 500 else 120))
+                    pause = 3 * 3600 if daily else (6 * 3600 if code in (400, 404) else (300 if code >= 500 else 120))
                     self.rest[key] = time.monotonic() + pause
                     log(f"   Gemini {m} (ключ {ci + 1}): HTTP {code} — отдыхает {pause // 60} мин")
                 except (json.JSONDecodeError, ValueError) as e:
