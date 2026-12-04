@@ -63,9 +63,13 @@ def register(state: State, ids: list[int], recipe: dict) -> None:
 def pairs(files: dict, caps: list[str]) -> list:
     """Видео + подписи: 3 версии с баннером или 2 без (чистая для TikTok/Instagram + запиканная для YouTube)."""
     if "instagram" in files:
-        return [(files["tiktok"], caps[0]), (files["instagram"], caps[1]), (files["youtube"], caps[2])]
-    return [(files["tiktok"], caps[0].replace("🎵 <b>TikTok</b>", "🎵 <b>TikTok / Instagram</b> (без баннера)")),
-            (files["youtube"], caps[-1])]
+        out = [(files["tiktok"], caps[0]), (files["instagram"], caps[1]), (files["youtube"], caps[2])]
+    else:
+        out = [(files["tiktok"], caps[0].replace("🎵 <b>TikTok</b>", "🎵 <b>TikTok / Instagram</b> (без баннера)")),
+               (files["youtube"], caps[-1])]
+    if files.get("raw"):  # исходник без монтажа — для своего монтажа
+        out.append((files["raw"], "🎞 <b>Исходник без монтажа</b> — кусок стрима как есть (16:9). Монтируй по-своему."))
+    return out
 
 
 def send_now(state: State, files: dict, caps: list[str], title: str, recipe: dict, label: str = "") -> bool:

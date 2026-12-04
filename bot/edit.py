@@ -686,6 +686,18 @@ def versions(main: Path, beeps: list, cfg: dict, base: str, with_banner: bool = 
         return {k: f.result() for k, f in fut.items()}
 
 
+def raw_clip(src: Path, a: float, b: float, out: Path, cfg: dict) -> Path:
+    """Исходник без монтажа: кусок стрима как есть (горизонтально 16:9), ужатый, чтобы влез в альбом Telegram."""
+    d = max(1.0, b - a)
+    vk = max(1500, int(float(cfg["edit"].get("raw_mb", 16)) * 8 * 1024 / d - 170))
+    _run(["-ss", f"{max(0.0, a):.3f}", "-t", f"{d:.3f}", "-i", str(src), "-vf", "scale=1920:-2,fps=30",
+          "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-maxrate", f"{vk}k", "-bufsize", f"{vk}k",
+          "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-map_metadata", "-1",
+          str(out)], "исходник")
+    log(f"   {out.name}: исходник {duration(out):.1f} с")
+    return out
+
+
 def plain(main: Path, out: Path, cfg: dict, beeps: list | None = None) -> Path:
     """Без баннера: то же видео (для YouTube — с пиком мата), ужатое под лимит Telegram."""
     d = duration(main)

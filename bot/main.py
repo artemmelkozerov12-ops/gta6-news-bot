@@ -250,7 +250,14 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
             return None
     # пик мата — точным Whisper и только по кускам, что вошли в ролик
     beeps = edit.bleeps(p, [w[:3] for w in exact] + edit.curse_words(d), cfg)
-    files = edit.versions(main, beeps, cfg, base, users.profile(state, cfg, deliver.FOR)["banner"])
+    prof = users.profile(state, cfg, deliver.FOR)
+    files = edit.versions(main, beeps, cfg, base, prof["banner"])
+    if prof.get("raw"):  # исходник без монтажа: от начала истории до конца (с запасом), как было на стриме
+        try:
+            ra, rb = min(min(x for x, _ in segs), p["story"][0][0]) - 0.5, max(y for _, y in segs) + 0.5
+            files["raw"] = edit.raw_clip(src, ra, rb, OUT / f"{base}_raw.mp4", cfg)
+        except Exception as e:
+            log(f"   исходник не вышел: {e}")
     main.unlink(missing_ok=True)
     recipe = {"type": "story", "to": deliver.FOR, "vod": vod["id"], "a": c["a"], "b": c["b"], "caption": caption,
               "end_text": end_text,
@@ -503,10 +510,12 @@ def tick() -> None:
                     p = users.profile(state, cfg, k)
                     state.flags[f"owe_{k}"] = p["per_day"]  # первые ролики — сразу, не дожидаясь утра
                     telegram.reply(f"👋 Привет! Я делаю нарезки со стримов Колотая. Первые {p['per_day']} роликов "
-                                   f"начну присылать прямо сейчас — по одному, как будут готовы (примерно 15–30 минут "
-                                   f"на ролик). Дальше — каждое утро в 7:00 по {p['per_day']} (без баннера: версия для "
-                                   f"TikTok/Instagram и запиканная для YouTube). Под каждым — кнопки «Выложено», "
-                                   f"«✏️ Исправить», «👎 Плохо»: я учусь на твоих оценках.", chat=m["join"])
+                                   f"начну присылать прямо сейчас — по одному, как будут готовы. Дальше — каждый день "
+                                   f"по {p['per_day']}: днём сразу, как готовы, ночные — в 7:00. К каждому ролику 3 видео: "
+                                   f"смонтированное для TikTok (без баннера), запиканное для YouTube и исходник без "
+                                   f"монтажа — монтируй по-своему. Если стрим ещё идёт — будет пометка 🔴. Под каждым — "
+                                   f"кнопки «Выложено», «✏️ Исправить», «👎 Плохо»: я учусь на твоих оценках.",
+                                   chat=m["join"])
                     telegram.use(users.chats(state)[users.OWNER])
                     telegram.message(f"✅ Подключил: <b>{m['name'] or k}</b> — {p['per_day']} роликов в день без "
                                      f"баннера, ролики у вас разные. Первые {p['per_day']} делаю ей прямо сейчас.")

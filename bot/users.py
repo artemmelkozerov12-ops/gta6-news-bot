@@ -56,9 +56,10 @@ def profile(state: State, cfg: dict, user: str) -> dict:
     """{per_day, banner, name}."""
     if user == OWNER:
         return {"per_day": int(cfg["schedule"]["clips_per_day"]), "banner": bool(cfg["formats"].get("banner", True)),
-                "name": "ты"}
+                "name": "ты", "raw": bool(cfg["formats"].get("owner_raw", False))}
     m = state.members.get(user, {})
-    return {"per_day": int(m.get("per_day", 5)), "banner": bool(m.get("banner", False)), "name": m.get("name", user)}
+    return {"per_day": int(m.get("per_day", 5)), "banner": bool(m.get("banner", False)), "name": m.get("name", user),
+            "raw": bool(m.get("raw", cfg["formats"].get("guest_raw", True)))}
 
 
 def pk(user: str, mid: int | str) -> str:
