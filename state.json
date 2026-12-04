@@ -5054,7 +5054,7 @@
    "title": "Повна хата Евелінів",
    "next": 4,
    "sent": 0,
-   "done": false,
+   "done": true,
    "cands": [
     {
      "a": 1170.0,
@@ -5090,8 +5090,7 @@
     }
    ],
    "retry1": true,
-   "pass2": true,
-   "more": true
+   "pass2": true
   },
   "136370226": {
    "title": "Повна хата Евелінів",
