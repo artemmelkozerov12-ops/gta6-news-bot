@@ -36,6 +36,11 @@ SCHEMA = {
             "what": {"type": "string"}, "power": {"type": "integer"}},
             "required": ["start", "end", "who", "what", "power"]}},
         "gist": {"type": "string"},
+        "react": {"type": "array", "items": {"type": "object", "properties": {
+            "start": {"type": "number"}, "end": {"type": "number"}}, "required": ["start", "end"]}},
+        "loop": {"type": "boolean"},
+        "hook2": {"type": "object", "properties": {"start": {"type": "number"}, "end": {"type": "number"},
+                                                   "caption": {"type": "string"}}, "required": ["start", "end", "caption"]},
         "layout": {"type": "string", "enum": ["room", "screen"]},
         "dark": {"type": "array", "items": {"type": "object", "properties": {
             "start": {"type": "number"}, "end": {"type": "number"}}, "required": ["start", "end"]}},
@@ -51,7 +56,8 @@ SCHEMA = {
             "required": ["start", "end", "word"]}},
     },
     "required": ["ok", "score", "why", "story", "hook", "zoom_at", "setup_at", "punch_at", "caption", "hooks_alt",
-                 "tiktok_desc", "youtube_title", "series", "split_at", "names", "beats", "curses", "framing", "camera", "gist", "layout", "dark"],
+                 "tiktok_desc", "youtube_title", "series", "split_at", "names", "beats", "curses", "framing", "camera", "gist", "layout", "dark", "react",
+                 "loop", "hook2"],
 }
 
 REVIEW = {
@@ -97,7 +103,8 @@ class Brain:
         from google.genai import types
 
         self.cfg, self.types = cfg, types
-        keys = [k for k in (os.getenv("GEMINI_API_KEY"), os.getenv("GEMINI_API_KEY_2")) if k]
+        keys = [k for k in (os.getenv("GEMINI_API_KEY"), os.getenv("GEMINI_API_KEY_2"), os.getenv("GEMINI_API_KEY_3"))
+                if k]
         if not keys:
             raise RuntimeError("нет GEMINI_API_KEY")
         t = int(cfg["gemini"]["timeout"] * 1000)

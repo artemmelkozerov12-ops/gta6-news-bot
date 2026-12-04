@@ -109,10 +109,12 @@ def shift_d(d: dict, s: float) -> dict:
     """Все времена решения Gemini сдвинуть на s секунд (переход с куска 360p на кусок 1080p)."""
     d = json.loads(json.dumps(d))
     span = lambda x: dict(x, start=float(x["start"]) + s, end=float(x["end"]) + s)
-    for k in ("story", "camera", "dark", "curses", "beats"):
+    for k in ("story", "camera", "dark", "curses", "beats", "react"):
         d[k] = [span(x) for x in d.get(k) or [] if "start" in x and "end" in x]
     if d.get("hook"):
         d["hook"] = span(d["hook"])
+    if isinstance(d.get("hook2"), dict) and "start" in d["hook2"]:
+        d["hook2"] = span(d["hook2"])
     for k in ("zoom_at", "setup_at", "punch_at", "split_at"):
         if isinstance(d.get(k), (int, float)) and d[k]:
             d[k] = float(d[k]) + s
@@ -209,7 +211,8 @@ def make_one(vod: dict, c: dict, d: dict, words: list, src: Path, brain: Brain, 
     main = edit.render(src, p, caption, WORK / f"{base}_main.mp4", cfg, end_text=end_text,
                        names=bool(cfg["formats"].get("names")), frame=frame,
                        shots=None if (frame or {}).get("mode") == "split" else edit.shots_of(d, edit.duration(src)),
-                       words=exact, dark=d.get("dark") if cfg["edit"].get("dark", True) else None)
+                       words=exact, dark=d.get("dark") if cfg["edit"].get("dark", True) else None,
+                       react=d.get("react"))
     if (frame or {}).get("mode") != "split" and (cfg["edit"].get("default_mode") == "follow" or
                                                  (frame or {}).get("mode") in ("follow", "close", "faces")):
         fr = edit.face_ratio(main)  # камера ведёт лицо или «висит» на пустоте?
@@ -570,6 +573,29 @@ def tick() -> None:
                         state.posts[pk(i)] = pid
                 else:
                     telegram.reply("⚠️ Не получилось сделать версию с субтитрами (запись удалена или Gemini занята).")
+                continue
+            if "alt" in m:  # «🔁 Другой хук»: тот же ролик со вторым хуком — автор выберет
+                pid = state.posts.get(pk(m["alt"]))
+                rec = state.recipes.get(pid) if pid else None
+                out = fix.subs(rec, state, cfg, CTX["brain"], CTX["http"], alt=True) if rec else None
+                if out:
+                    h2 = (rec["d"].get("hook2") or {}).get("caption", "").replace("*", "")
+                    ids = telegram.send_choice(out, f"🔁 <b>Вариант с другим хуком</b>: «{html.escape(h2)}». "
+                                                    f"Выложишь этот — нажми кнопку под ним, я запомню, какие хуки лучше.")
+                    out.unlink(missing_ok=True)
+                    rec.setdefault("ids", []).extend(i for i in ids if i)
+                    for i in ids:
+                        state.posts[pk(i)] = pid
+                else:
+                    telegram.reply("⚠️ Для этого ролика второго хука нет (старый ролик или Gemini его не нашла).")
+                continue
+            if "altpick" in m:  # выбран второй хук → в базу вкуса: какие хуки автор выбирает
+                pid = state.posts.get(pk(m["altpick"]))
+                if pid:
+                    taste.add(state, pid, "good", "автор выбрал ВТОРОЙ вариант хука: «" +
+                              str((state.recipes[pid]["d"].get("hook2") or {}).get("caption", "")) + "» вместо «" +
+                              str(state.recipes[pid]["d"].get("caption", "")) + "»")
+                    telegram.delete(state.recipes.get(pid, {}).get("ids", []))
                 continue
             if "liked" in m:  # «✅ Выложено» = понравилось
                 pid = state.posts.get(pk(m["liked"]))

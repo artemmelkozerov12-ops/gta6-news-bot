@@ -206,8 +206,9 @@ def story(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Ht
     return f"✅ {html.escape(e.get('answer') or 'Готово')}" if ok else "⚠️ Переделал, но Telegram не принял видео."
 
 
-def subs(rec: dict, state: State, cfg: dict, brain: Brain, http: Http) -> Path | None:
-    """Тот же ролик, но с субтитрами под голос (слова Whisper/Groq правит Gemini). → файл для TikTok или None."""
+def subs(rec: dict, state: State, cfg: dict, brain: Brain, http: Http, alt: bool = False) -> Path | None:
+    """Тот же ролик, но с субтитрами под голос (слова Whisper/Groq правит Gemini) — или (alt) со ВТОРЫМ хуком.
+    → файл для TikTok или None."""
     import copy
 
     vod = next((v for v in kick.vods(http, cfg["channel"]["slug"]) if v["id"] == rec["vod"]), None)
@@ -220,22 +221,29 @@ def subs(rec: dict, state: State, cfg: dict, brain: Brain, http: Http) -> Path |
     try:
         dur = edit.duration(src)
         d = dict(rec["d"])
+        if alt:
+            h2 = d.get("hook2") or {}
+            if not (h2.get("start") is not None and 1.0 <= float(h2["end"]) - float(h2["start"]) <= 4.0):
+                return None
+            d["hook"] = {"start": float(h2["start"]), "end": float(h2["end"])}
         st = [x for x in d.get("story") or []] + ([d["hook"]] if d.get("hook") else [])
         a = max(0.0, min(float(x["start"]) for x in st) - 2) if st else 0.0
         b = max(float(x["end"]) for x in st) + 2 if st else dur
         words = transcribe.words(src, cfg, "exact", a=a, b=b)
         prx = edit.proxy(src, WORK / f"{src.stem}_360.mp4")
-        fixed = brain.fix_words(prx, words)
+        fixed = None if alt else brain.fix_words(prx, words)
         prx.unlink(missing_ok=True)
         p = edit.plan(d, words, cfg, dur)
         if not p:
             return None
         c2 = copy.deepcopy(cfg)
-        c2["edit"]["subtitles"] = True
-        base = f"subs_{vod['start']:%m%d}_{int(rec['a'])}"
-        main = edit.render(src, p, rec.get("caption") or d.get("caption", ""), WORK / f"{base}_main.mp4", c2,
+        c2["edit"]["subtitles"] = not alt
+        base = f"{'alt' if alt else 'subs'}_{vod['start']:%m%d}_{int(rec['a'])}"
+        cap = (d.get("hook2") or {}).get("caption", "").upper() if alt else (rec.get("caption") or d.get("caption", ""))
+        main = edit.render(src, p, cap, WORK / f"{base}_main.mp4", c2,
                            end_text=rec.get("end_text", ""), frame=d.get("framing"), shots=edit.shots_of(d, dur),
-                           words=fixed or words, dark=d.get("dark") if cfg["edit"].get("dark", True) else None)
+                           words=fixed or words, dark=d.get("dark") if cfg["edit"].get("dark", True) else None,
+                           react=d.get("react"))
         beeps = edit.bleeps(p, [w[:3] for w in (fixed or words)] + edit.curse_words(d), cfg)
         out = edit.versions(main, beeps, cfg, base, users.profile(state, cfg, rec.get("to", users.OWNER))["banner"])
         main.unlink(missing_ok=True)

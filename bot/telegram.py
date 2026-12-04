@@ -49,6 +49,23 @@ def message(text: str) -> None:
         log(f"Telegram sendMessage: HTTP {r.status_code} {r.text[:200]}")
 
 
+def send_choice(p: Path, cap: str) -> list[int]:
+    """Вариант ролика с кнопкой «✅ Выложил этот вариант» (бот запоминает, какие хуки автор выбирает)."""
+    global last_error
+    try:
+        with p.open("rb") as fh:
+            r = httpx.post(_api("sendVideo"), data={
+                "chat_id": _chat(), "caption": cap[:1024], "parse_mode": "HTML", "supports_streaming": "true",
+                "width": 1080, "height": 1920,
+                "reply_markup": json.dumps({"inline_keyboard": [[{"text": "✅ Выложил этот вариант",
+                                                                  "callback_data": "altpick"}]]})},
+                files={"video": (p.name, fh, "video/mp4")}, timeout=600)
+        return [r.json()["result"]["message_id"]] if r.status_code == 200 else []
+    except Exception as e:
+        last_error = f"{type(e).__name__}: {e}"[:200]
+        return []
+
+
 def _send_video(p: Path, cap: str) -> list[int]:
     """Одно видео отдельным сообщением (запасной путь, если альбом всё-таки тяжелее лимита)."""
     global last_error
@@ -117,7 +134,8 @@ def _kb(done: bool) -> dict:
     return {"inline_keyboard": [[{"text": f"{ON if done else OFF} Выложено", "callback_data": "posted"},
                                  {"text": "✏️ Исправить", "callback_data": "fix"},
                                  {"text": "👎 Плохо", "callback_data": "bad"}],
-                                [{"text": "🔤 С субтитрами", "callback_data": "subs"}]]}
+                                [{"text": "🔤 С субтитрами", "callback_data": "subs"},
+                                 {"text": "🔁 Другой хук", "callback_data": "alt"}]]}
 
 
 def _status(title: str, done: bool) -> str:
@@ -189,6 +207,12 @@ def _on_press(q: dict) -> None:
         if key == "subs":
             inbox.put({"subs": msg["message_id"], "user": user})
             note = "Делаю версию с субтитрами — пару минут"
+        elif key == "alt":
+            inbox.put({"alt": msg["message_id"], "user": user})
+            note = "Делаю вариант с другим хуком — пару минут"
+        elif key == "altpick":
+            inbox.put({"altpick": msg["message_id"], "user": user})
+            note = "Учёл: этот хук лучше ✅"
         elif key == "bad":
             r = httpx.post(_api("sendMessage"), data={
                 "chat_id": cid, "parse_mode": "HTML",

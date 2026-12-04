@@ -112,7 +112,7 @@ def plan(d: dict, words: list, cfg: dict, win_dur: float) -> dict | None:
     merged[0][0] = phrase_start(merged[0][0], words)
     merged[-1][1] = min(win_dur, phrase_end(merged[-1][1], words))
     # короче минимума — добираем ЗАВЯЗКУ (до момента): после панчлайна — немного реакции, иначе смысл теряется
-    react = float(e.get("reaction", 2.0))
+    react = 0.3 if d.get("loop") else float(e.get("reaction", 2.0))  # зацикленный — без хвоста
     end0, guard = merged[-1][1], 0
     while total() < e["min_video"] and guard < 80:
         guard += 1
@@ -400,6 +400,9 @@ def _ass(path: Path, events: list[tuple[str, str, float, float]], cfg: dict, low
         # субтитры под голос (стиль @spengh3): слово капсом, белое, толстая чёрная обводка + тень, ниже середины
         f"Style: Sub,{f},{e.get('sub_size', 76)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,1,0,1,"
         f"8,4,2,40,40,{e.get('sub_margin', 690)},1",
+        # водяной знак канала — маленький, полупрозрачный, в углу
+        f"Style: Mark,{f},{e.get('watermark_size', 34)},&H50FFFFFF,&H50FFFFFF,&H70000000,&H00000000,0,0,0,0,"
+        f"100,100,1,0,1,2,0,9,0,40,{e.get('watermark_y', 40)},1",
         # заголовок-суть: белый, ключевые слова (*так*) — жёлтые
         f"Style: Title,{f},{e.get('title_size', 70)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,0,0,0,0,100,100,0,0,"
         f"1,8,4,8,50,50,90,1",
@@ -483,11 +486,23 @@ def _pieces(segs: list[tuple[Path, float, float]], shots: list[dict] | None, fra
 
 
 def split_geom(cfg: dict) -> tuple[int, int, int]:
-    """«Камера + игра»: (y верха, высота вебки, высота игры). Вебка ЦЕЛИКОМ сверху, игра ЦЕЛИКОМ (16:9) под ней."""
+    """«Вебка + игра» (образец автора 04.12): две половины на весь кадр, без размытых полос и пятен —
+    сверху вебка крупно, снизу центр экрана (прицел/рулетка). → (y верха, высота вебки, высота игры)."""
+    th = int(cfg["edit"].get("split_cam_h", 900))
+    return 0, th, H - th
+
+
+def _cam_x(src: Path, s: float, t: float, cfg: dict, cw: int) -> int:
+    """x кропа внутри окошка вебки: чтобы люди были в центре половинки с вебкой."""
     bx, by, bw, bh = cfg["edit"].get("cam_box", [0, 0, 625, 351])
-    th = round(W * bh / bw / 2) * 2
-    gh = round(W * SRC_H / SRC_W / 2) * 2
-    return max(0, (H - th - gh) // 2 + 60), th, gh
+    xs = []
+    try:
+        for g in _frames(src, s, t, max(0.3, 3 / max(t - s, 1.0)), 960, 540):
+            xs += [x for x, w in _faces(g, 2.0) if bx <= x <= bx + bw and w >= 20]
+    except Exception:
+        pass
+    cx = float(np.median(xs)) if xs else bx + bw / 2
+    return int(min(max(bx, cx - cw / 2), bx + bw - cw))
 
 
 def split_top(cfg: dict) -> int:
@@ -506,7 +521,7 @@ def _geom(cfg: dict, cw: int | None = None) -> tuple[int, int]:
 
 def render(src: Path, p: dict, caption: str, out: Path, cfg: dict, end_text: str = "",
            names: bool = False, frame: dict | None = None, shots: list[dict] | None = None,
-           words: list | None = None, dark: list | None = None) -> Path:
+           words: list | None = None, dark: list | None = None, react: list | None = None) -> Path:
     """История: хук (с мем-подписью) → вспышка + whoosh → история; на панчлайне зум + «бум» + тряска.
     end_text — надпись в последние 2 с («ПРОДОЛЖЕНИЕ — ЧАСТЬ 2»); names — плашки с именами (проба)."""
     sp = float(cfg["edit"]["speed"])
@@ -525,6 +540,8 @@ def render(src: Path, p: dict, caption: str, out: Path, cfg: dict, end_text: str
         events = [("Title", pos + cap, 0.0, max(hd, float(cfg["edit"].get("title_secs", 2.5))))]
     else:
         events = [("Hook", caption.replace("*", ""), 0.0, hd)]
+    if cfg["edit"].get("watermark"):  # водяной знак — весь ролик
+        events.append(("Mark", str(cfg["edit"]["watermark"]), 0.0, total))
     if words and cfg["edit"].get("subtitles"):
         subs = subtitle_events(p, words, cfg)
         if split:  # в «камера+экран» субтитры чуть ниже стыка
@@ -544,6 +561,14 @@ def render(src: Path, p: dict, caption: str, out: Path, cfg: dict, end_text: str
                 events.append(("Name", name, t, min(total, t + 1.8)))
     if end_text:
         events.append(("End", end_text, max(hd, total - 2.0), total))
+    rz = []  # реакции/угар — плавный зум, пока длится (Gemini: react)
+    for x in react or []:
+        try:
+            ta, tb = tm(float(x["start"]), False), tm(float(x["end"]), False)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if ta is not None and tb is not None and 0.8 <= tb - ta <= 5.0:
+            rz.append((ta, tb))
     spans = []  # мрачные моменты (злость, наезд, напряжение) на таймлайне ролика
     for x in dark or []:
         try:
@@ -552,12 +577,12 @@ def render(src: Path, p: dict, caption: str, out: Path, cfg: dict, end_text: str
             continue
         if ta is not None and tb is not None and 1.0 <= tb - ta <= 8.0:
             spans.append((ta, tb))
-    return _compose([(src, s, t) for s, t in segs], out, cfg, events, [hd], z0, frame, shots, spans[:2])
+    return _compose([(src, s, t) for s, t in segs], out, cfg, events, [hd], z0, frame, shots, spans[:2], rz[:3])
 
 
 def _compose(segs: list[tuple[Path, float, float]], out: Path, cfg: dict, events: list, cuts: list[float],
              z0: float | None, frame: dict | None = None, shots: list[dict] | None = None,
-             dark: list | None = None) -> Path:
+             dark: list | None = None, react: list | None = None) -> Path:
     """Общий монтаж из кусков (файл, с, по): кроп по лицам на размытом фоне, вспышка + whoosh на стыках cuts,
     на z0 — пуш-зум, тряска и «бум», надписи events, цвет, громкость."""
     e = cfg["edit"]
@@ -586,14 +611,14 @@ def _compose(segs: list[tuple[Path, float, float]], out: Path, cfg: dict, events
         if (fr or {}).get("mode") == "split":  # «камера + экран»: сверху окошко камеры стрима, снизу сам экран
             bx, by, bw, bh = cfg["edit"].get("cam_box", [0, 0, 625, 351])
             y0, th, gh = split_geom(cfg)
-            fc.append(f"[{i}:v]setpts=(PTS-STARTPTS)/{sp},fps=30,split=4[c{i}][s{i}][k{i}][g{i}]")
-            fc.append(f"[c{i}]crop={bw}:{bh}:{bx}:{by},scale={W}:{th}:flags=lanczos[ct{i}]")
-            # игра целиком; окошко камеры в её углу размыто (лица уже есть сверху — не дублируем)
-            fc.append(f"[k{i}]crop={bw}:{bh}:{bx}:{by},boxblur=25:4[kb{i}]")
-            fc.append(f"[s{i}][kb{i}]overlay={bx}:{by},scale={W}:{gh}:flags=lanczos[sb{i}]")
-            fc.append(f"[g{i}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=28:6,"
-                      f"eq=brightness=-0.25[bg{i}]")
-            fc.append(f"[bg{i}][ct{i}]overlay=0:{y0}[t{i}];[t{i}][sb{i}]overlay=0:{y0 + th},setsar=1[v{i}]")
+            ccw = int(round(bh * W / th / 2) * 2)  # кусок вебки с пропорцией половинки — люди крупно
+            ccx = _cam_x(src, s, t, cfg, ccw)
+            gw = int(round(SRC_H * W / gh / 2) * 2)  # кусок экрана с пропорцией нижней половинки
+            gx = int(min(max(bx + bw, SRC_W / 2 - gw / 2), SRC_W - gw))  # правее окошка вебки — без пятен
+            fc.append(f"[{i}:v]setpts=(PTS-STARTPTS)/{sp},fps=30,split=2[c{i}][s{i}]")
+            fc.append(f"[c{i}]crop={ccw}:{bh}:{ccx}:{by},scale={W}:{th}:flags=lanczos[ct{i}]")
+            fc.append(f"[s{i}]crop={gw}:{SRC_H}:{gx}:0,scale={W}:{gh}:flags=lanczos[sb{i}]")
+            fc.append(f"[ct{i}][sb{i}]vstack,setsar=1[v{i}]")
         else:
             pcw, px = frame_crop(fr, cfg)
             pfh, ptop = _geom(cfg, pcw)
@@ -619,9 +644,12 @@ def _compose(segs: list[tuple[Path, float, float]], out: Path, cfg: dict, events
               f"[vc]eq=brightness='min(1,({flash})*1.1)':eval=frame,"
               f"eq=contrast=1.07:saturation=1.15:gamma=0.97,unsharp=5:5:0.55,vignette=PI/6,noise=alls=3:allf=t[vg]")
     fy = top + fh / 2  # зумим в центр картинки с людьми
-    if z0 is not None:
-        pul = f"min(clip((t-{z0:.2f})/0.22,0,1),clip(({z0 + 1.6:.2f}-t)/0.35,0,1))"
-        Z = f"(1+{float(e['zoom'])}*{pul})"
+    rr = "+".join(f"min(clip((t-{a:.2f})/0.4,0,1),clip(({b:.2f}-t)/0.4,0,1))" for a, b in react or []) or "0"
+    if z0 is not None or react:
+        pul = f"min(clip((t-{z0:.2f})/0.22,0,1),clip(({z0 + 1.6:.2f}-t)/0.35,0,1))" if z0 is not None else "0"
+        # удар зума на панчлайне + плавное приближение на реакцию (кончилась реакция — камера отъезжает)
+        Z = f"(1+{float(e['zoom'])}*{pul}+{float(e.get('react_zoom', 0.18))}*min(1,{rr}))"
+        z0 = z0 if z0 is not None else -10.0
         # тряска 0,35 с сразу после удара зума (кадр уже увеличен — есть запас по краям)
         sh = f"between(t,{z0 + 0.12:.2f},{z0 + 0.47:.2f})*{int(e.get('shake', 14))}"
         cx = f"clip((iw-{W})/2+{sh}*sin(t*97),0,iw-{W})"
