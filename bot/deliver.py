@@ -74,7 +74,7 @@ def send_now(state: State, files: dict, caps: list[str], title: str, recipe: dic
     if not ids:
         telegram.message(f"⚠️ не смог отправить «{title[:60]}»: {telegram.last_error}")
         return False
-    ids.append(telegram.posted_buttons(f"{title} {label}".strip()))
+    ids.append(telegram.posted_buttons(f"{title} {label}".replace("*", "").strip()))
     register(state, ids, recipe)
     return True
 
