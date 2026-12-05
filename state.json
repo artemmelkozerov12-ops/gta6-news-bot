@@ -23872,7 +23872,7 @@
   "views_check": "2026-12-05T09:48:16.764886+00:00",
   "comp_day": "2026-12-05",
   "report_day": "2026-12-04",
-  "invite_hash": "340a1471ce82c095ab81f741acdbb1969ca13e24231670041c80037192390a7b"
+  "owe_m1": 7
  },
  "feedback": [
   {
@@ -24257,7 +24257,16 @@
   "865": "p1796360699945",
   "920": "p1796377301795"
  },
- "members": {},
+ "members": {
+  "m1": {
+   "cid": "086770b4a563e4868c16fc32cf87299b9797",
+   "name": "катюша",
+   "per_day": 15,
+   "banner": true,
+   "taste": "",
+   "delivered": ""
+  }
+ },
  "refs": [
   {
    "url": "https://www.tiktok.com/@vur1zano/video/7713671455854087432",
