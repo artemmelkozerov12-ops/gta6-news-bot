@@ -81,7 +81,9 @@ def handle(msg: dict, state: State, cfg: dict, brain: Brain, http: Http) -> None
         code, bot = users.invite(state), telegram.me()
         telegram.reply(f"🔗 Ссылка-приглашение (одноразовая): https://t.me/{bot}?start={code}\n\nПерешли её девушке: "
                        f"она открывает, жмёт Start — и бот начнёт присылать ей "
-                       f"{cfg['formats'].get('guest_per_day', 5)} роликов в день без баннера (свои, не как у тебя).\n\n"
+                       f"{cfg['formats'].get('guest_per_day', 5)} роликов в день "
+                       f"{'с баннером, как у тебя' if cfg['formats'].get('guest_banner') else 'без баннера'} "
+                       f"(свои моменты, не как у тебя).\n\n"
                        f"Если ссылка не сработает (например, она уже открывала бота) — пусть просто отправит боту "
                        f"сообщением код: <code>{code}</code>",
                        msg["id"])
