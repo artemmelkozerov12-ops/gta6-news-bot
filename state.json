@@ -6571,9 +6571,9 @@
   },
   "233877937236223": {
    "title": "клип зрителей: cvjg",
-   "next": 0,
+   "next": 1,
    "sent": 0,
-   "done": false,
+   "done": true,
    "cands": [
     {
      "a": 0.0,
