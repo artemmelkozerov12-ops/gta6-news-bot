@@ -65,6 +65,48 @@ def vods(http: Http, slug: str) -> list[dict]:
     return out
 
 
+_clipvods: dict[int, dict] = {}
+
+
+def clip_vods(http: Http, slug: str, skip_live_ids: set[int], min_dur: float = 20, pages: int = 15) -> list[dict]:
+    """Клипы зрителей как отдельные «записи» (момент, который зрители сами сочли смешным). Берём со стримов, записей
+    которых у бота нет (старые), — там нет повторов с уже разобранным. Самые просматриваемые первыми."""
+    import hashlib
+
+    out, cursor = [], None
+    for _ in range(pages):
+        params = {"sort": "view", "time": "all"}
+        if cursor:
+            params["cursor"] = cursor
+        try:
+            j = http.get(f"{API}/{slug}/clips", params=params, headers={"Accept": "application/json"}).json()
+        except Exception as e:
+            log(f"   клипы Kick: {type(e).__name__}")
+            break
+        for c in j.get("clips") or []:
+            dur = float(c.get("duration") or 0)
+            if dur < min_dur or int(c.get("livestream_id") or 0) in skip_live_ids or not c.get("video_url"):
+                continue
+            vid = int(hashlib.sha1(c["id"].encode()).hexdigest()[:12], 16)
+            v = {"id": vid, "clip": True, "clip_id": c["id"], "clip_url": c["video_url"], "slug": slug,
+                 "title": f"клип зрителей: {c.get('title') or ''}"[:80], "start": _ts(c["created_at"]),
+                 "duration": dur, "views": int(c.get("views") or 0), "live": False, "base": "x", "web_id": ""}
+            _clipvods[vid] = v
+            out.append(v)
+        cursor = j.get("nextCursor")
+        if isinstance(cursor, dict):
+            cursor = cursor.get("id")
+        if not cursor:
+            break
+    return out
+
+
+def find(http: Http, slug: str, vid: int) -> dict | None:
+    """Запись или клип зрителей по id (для правок старых роликов)."""
+    v = next((x for x in vods(http, slug) if x["id"] == vid), None)
+    return v or _clipvods.get(vid)
+
+
 def live_clips(http: Http, slug: str, vod: dict) -> list[dict]:
     """Клипы зрителей, сделанные ВО ВРЕМЯ эфира этой записи → где в записи был момент.
     Клип из записи (после эфира) по времени не привязать — пропускаем."""
@@ -167,7 +209,9 @@ def base(vod: dict) -> str:
 
 
 def playlist(vod: dict, quality: str) -> str:
-    """quality: 1080p60 / 720p60 / 480p30 / 360p30 / 160p30."""
+    """quality: 1080p60 / 720p60 / 480p30 / 360p30 / 160p30. У клипа зрителей — его собственный плейлист."""
+    if vod.get("clip_url"):
+        return vod["clip_url"]
     return f"{base(vod)}/{quality}/playlist.m3u8"
 
 

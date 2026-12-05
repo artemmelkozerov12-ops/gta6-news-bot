@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 from datetime import timedelta
 import html
 import json
@@ -296,6 +297,11 @@ def process(vod: dict, http: Http, brain: Brain, state: State, cfg: dict, quota:
     log(f"🎬 «{vod['title'][:70]}» ({vod['start']:%d.%m}, {vod['duration'] / 3600:.1f} ч) — уже сделано {st['sent']}")
     WORK.mkdir(exist_ok=True)
     OUT.mkdir(exist_ok=True)
+    if "cands" not in st and vod.get("clip"):  # клип зрителей — сам по себе один момент
+        st["cands"] = [{"a": 0.0, "b": float(vod["duration"]), "peak": float(vod["duration"]) / 2,
+                        "score": float(vod.get("views", 0)), "source": "клип зрителей",
+                        "signal": f"{vod.get('views', 0)} просмотров у клипа"}]
+        state.save()
     if "cands" not in st:
         st["cands"] = signals(vod, http, cfg)
         st["scanned"] = time.time()
@@ -570,16 +576,7 @@ def tick() -> None:
             if "subs" in m:  # «🔤 С субтитрами»: та же нарезка с субтитрами — отдельным видео под роликом
                 pid = state.posts.get(pk(m["subs"]))
                 rec = state.recipes.get(pid) if pid else None
-                out = fix.subs(rec, state, cfg, CTX["brain"], CTX["http"]) if rec else None
-                if out:
-                    ids = telegram._send_video(out, "🔤 <b>С субтитрами</b> (для TikTok). Выложишь — жми «Выложено» "
-                                                    "под роликом, уберу обе версии.")
-                    out.unlink(missing_ok=True)
-                    rec.setdefault("ids", []).extend(i for i in ids if i)
-                    for i in ids:
-                        state.posts[pk(i)] = pid
-                else:
-                    telegram.reply("⚠️ Не получилось сделать версию с субтитрами (запись удалена или Gemini занята).")
+                send_subs(rec, pid, state, cfg, pk)
                 continue
             if "alt" in m:  # «🔁 Другой хук»: тот же ролик со вторым хуком — автор выберет
                 pid = state.posts.get(pk(m["alt"]))
@@ -616,6 +613,27 @@ def tick() -> None:
                                              0, "ссылка на TikTok")
                             if q:
                                 state.posts[pk(q)] = pid
+                continue
+            spid = state.flags.get("subs_lists", {}).get(pk(m.get("reply_to") or 0))
+            if spid and state.recipes.get(spid, {}).get("subs_words"):  # «12 правильное слово» — правка субтитров
+                rec = state.recipes[spid]
+                ch = 0
+                for ln in m["text"].splitlines():
+                    mm = re.match(r"^\s*(\d+)[.)]?\s+(.+?)\s*$", ln)
+                    n = int(mm.group(1)) - 1 if mm else -1
+                    if mm and 0 <= n < len(rec.get("subs_map", [])):
+                        wi = rec["subs_map"][n]
+                        if 0 <= wi < len(rec["subs_words"]):
+                            rec["subs_words"][wi][0] = mm.group(2)
+                            ch += 1
+                if ch:
+                    telegram.delete([m["id"], m.get("ack", 0)])
+                    send_subs(rec, spid, state, cfg, pk)
+                else:
+                    telegram.reply("Не понял правку. Пиши так: «12 правильное слово» — номер из списка и слово.",
+                                   m["id"])
+                state.save()
+                push_state()
                 continue
             pid = state.bad_prompts.pop(pk(m.get("reply_to") or 0), None)
             if pid:  # комментарий к «плохо»: в базу, ролик (и вопрос с ответом) — из чата
@@ -667,6 +685,41 @@ def tick() -> None:
         cfg["edit"]["_mark"] = cfg["edit"].get("watermark", "") if cur == users.OWNER else \
             state.members.get(cur, {}).get("watermark", "")
         telegram.use("")
+
+
+def send_subs(rec: dict | None, pid: str | None, state: State, cfg: dict, pk) -> bool:
+    """Версия ролика с субтитрами: все 3 платформы одним альбомом + сообщение со словами (номер · время · слово).
+    Ответ на него «12 правильное слово» → бот перемонтирует с исправлением. Старая версия с субтитрами убирается."""
+    res = fix.subs(rec, state, cfg, CTX["brain"], CTX["http"]) if rec else None
+    if not res:
+        telegram.reply("⚠️ Не получилось сделать версию с субтитрами (запись удалена или Gemini занята).")
+        return False
+    files, idx = res
+    telegram.delete(rec.get("subs_ids", []))  # прошлая версия с субтитрами (если правили) — прочь
+    caps = ["🔤 <b>С субтитрами</b> · TikTok", "🔤 С субтитрами · Instagram", "🔤 С субтитрами · YouTube (запикано)"]
+    ids = telegram.album(deliver.pairs(files, caps))
+    for f in files.values():
+        f.unlink(missing_ok=True)
+    lines = [f"{n}. {int(t // 60)}:{int(t % 60):02d} {html.escape(w)}" for n, (_, t, w) in enumerate(idx, 1)]
+    head = ("🔤 <b>Слова субтитров</b> (номер · время · слово). Есть ошибка — <b>ответь на это сообщение</b>: "
+            "«12 правильное слово» (можно несколько строк). Переделаю.\n\n")
+    body, msgs = head, []
+    for ln in lines:
+        if len(body) + len(ln) > 3800:
+            msgs.append(body)
+            body = ""
+        body += ln + "\n"
+    msgs.append(body)
+    lid = [telegram.reply(x) for x in msgs]
+    rec["subs_map"] = [i for i, _, _ in idx]  # номер в сообщении → номер слова
+    rec["subs_ids"] = [i for i in ids + lid if i]
+    rec.setdefault("ids", []).extend(rec["subs_ids"])
+    for i in rec["subs_ids"]:
+        state.posts[pk(i)] = pid
+    state.flags.setdefault("subs_lists", {})[pk(lid[-1] if lid else 0)] = pid
+    for x in lid:
+        state.flags["subs_lists"][pk(x)] = pid
+    return True
 
 
 def left_today(state: State, cfg: dict) -> int:
@@ -764,8 +817,15 @@ def run() -> int:
                         if st and st.get("done") and not st.get("pass2"):
                             st.update(done=False, pass2=True, more=True)
                             todo.append(v)
-                    log(f"все записи разобраны — второй проход по {len(todo)} записям" if todo
-                        else "все записи разобраны дважды — жду новый стрим")
+                    if not todo:  # записи выжаты — клипы зрителей со старых стримов (самые просматриваемые)
+                        known = {v["id"] for v in kick.vods(http, cfg["channel"]["slug"])}
+                        known |= {int(k) for k in state.vods if k.isdigit() and int(k) < 10 ** 10}
+                        todo = [v for v in kick.clip_vods(http, cfg["channel"]["slug"], known,
+                                                          float(cfg["moments"].get("clip_min_dur", 20)))
+                                if not state.vods.get(str(v["id"]), {}).get("done")][:30]
+                        if todo:
+                            log(f"записи выжаты — беру клипы зрителей со старых стримов: {len(todo)}")
+                    log(f"в работе: {len(todo)}" if todo else "все записи и клипы разобраны — жду новый стрим")
                 tired = False
                 while left > 0 and not tired and time.monotonic() < deadline - 30 * 60:
                     made = 0

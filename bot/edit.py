@@ -352,6 +352,19 @@ POP = "{\\fad(100,0)\\t(0,220,\\fscx110\\fscy110)\\t(220,450,\\fscx100\\fscy100)
 SUBPOP = r"{\fscx118\fscy118\t(0,90,\fscx100\fscy100)}"  # слово чуть «выпрыгивает» в момент, когда его говорят
 
 
+def subtitle_index(p: dict, words: list, cfg: dict) -> list[tuple[int, float, str]]:
+    """Для правки автором: [(номер слова в списке words, секунда в готовом ролике, слово)] в порядке показа."""
+    sp = float(cfg["edit"]["speed"])
+    out, off, seen = [], 0.0, set()
+    for a, b in _segments(p):
+        for i, wd in enumerate(words):
+            if a - 0.05 <= wd[1] < b and i not in seen:
+                seen.add(i)
+                out.append((i, off + (wd[1] - a) / sp, str(wd[0])))
+        off += (b - a) / sp
+    return out
+
+
 def subtitle_events(p: dict, words: list, cfg: dict) -> list[tuple[str, str, float, float]]:
     """Слова (Whisper, время куска) → субтитры по одному слову на таймлайне готового ролика. Мат — со звёздочками."""
     sp = float(cfg["edit"]["speed"])

@@ -69,8 +69,8 @@ def handle(msg: dict, state: State, cfg: dict, brain: Brain, http: Http) -> None
         return
     if url and pid:  # ссылка на выложенный ролик → слежу за просмотрами
         learn.track(url.group(0), pid, state)
-        telegram.reply("👀 Слежу за просмотрами: проверю через час и через сутки — бот будет учиться на зрителях.",
-                       msg["id"])
+        # чистый чат: вопрос «кинь ссылку», ссылка и «принял» — прочь; через час придёт отчёт по просмотрам
+        telegram.delete([msg.get("reply_to", 0), msg["id"], msg.get("ack", 0)])
         return
     if url and not msg.get("reply_to"):  # пример идеального ролика
         telegram.reply("🎓 Разбираю пример — минута-две…", msg["id"])
@@ -138,7 +138,7 @@ def _span(x, dur: float) -> dict | None:
 
 
 def story(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Http) -> str | None:
-    vod = next((v for v in kick.vods(http, cfg["channel"]["slug"]) if v["id"] == rec["vod"]), None)
+    vod = kick.find(http, cfg["channel"]["slug"], rec["vod"])
     if not vod:
         return "⚠️ Эта запись уже удалена с Kick — переделать не могу."
     WORK.mkdir(exist_ok=True)
@@ -208,12 +208,12 @@ def story(rec: dict, instr: str, state: State, cfg: dict, brain: Brain, http: Ht
     return f"✅ {html.escape(e.get('answer') or 'Готово')}" if ok else "⚠️ Переделал, но Telegram не принял видео."
 
 
-def subs(rec: dict, state: State, cfg: dict, brain: Brain, http: Http, alt: bool = False) -> Path | None:
+def subs(rec: dict, state: State, cfg: dict, brain: Brain, http: Http, alt: bool = False):
     """Тот же ролик, но с субтитрами под голос (слова Whisper/Groq правит Gemini) — или (alt) со ВТОРЫМ хуком.
     → файл для TikTok или None."""
     import copy
 
-    vod = next((v for v in kick.vods(http, cfg["channel"]["slug"]) if v["id"] == rec["vod"]), None)
+    vod = kick.find(http, cfg["channel"]["slug"], rec["vod"])
     if not vod or rec.get("type") != "story":
         return None
     WORK.mkdir(exist_ok=True)
@@ -231,10 +231,14 @@ def subs(rec: dict, state: State, cfg: dict, brain: Brain, http: Http, alt: bool
         st = [x for x in d.get("story") or []] + ([d["hook"]] if d.get("hook") else [])
         a = max(0.0, min(float(x["start"]) for x in st) - 2) if st else 0.0
         b = max(float(x["end"]) for x in st) + 2 if st else dur
-        words = transcribe.words(src, cfg, "exact", a=a, b=b)
-        prx = edit.proxy(src, WORK / f"{src.stem}_360.mp4")
-        fixed = None if alt else brain.fix_words(prx, words)
-        prx.unlink(missing_ok=True)
+        if not alt and rec.get("subs_words"):  # правка автора по номерам — его слова, без нового распознавания
+            fixed = [tuple(w) for w in rec["subs_words"]]
+            words = [w[:3] for w in fixed]
+        else:
+            words = transcribe.words(src, cfg, "exact", a=a, b=b)
+            prx = edit.proxy(src, WORK / f"{src.stem}_360.mp4")
+            fixed = None if alt else brain.fix_words(prx, words)
+            prx.unlink(missing_ok=True)
         p = edit.plan(d, words, cfg, dur)
         if not p:
             return None
@@ -249,10 +253,14 @@ def subs(rec: dict, state: State, cfg: dict, brain: Brain, http: Http, alt: bool
         beeps = edit.bleeps(p, [w[:3] for w in (fixed or words)] + edit.curse_words(d), cfg)
         out = edit.versions(main, beeps, cfg, base, users.profile(state, cfg, rec.get("to", users.OWNER))["banner"])
         main.unlink(missing_ok=True)
-        for k, f in out.items():
-            if k != "tiktok":
-                f.unlink(missing_ok=True)
-        return out["tiktok"]
+        if alt:
+            for k, f in out.items():
+                if k != "tiktok":
+                    f.unlink(missing_ok=True)
+            return out["tiktok"]
+        used = [tuple(w) if len(w) > 3 else (w[0], w[1], w[2], False) for w in (fixed or words)]
+        rec["subs_words"] = [list(w) for w in used]
+        return out, edit.subtitle_index(p, used, c2)  # все версии + (номер слова, время в ролике, слово)
     finally:
         src.unlink(missing_ok=True)
 
