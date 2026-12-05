@@ -88,7 +88,7 @@ def join(state: State, code: str, chat_id: str, name: str, cfg: dict) -> str | N
             pass
     k = f"m{len(state.members) + 1}"
     state.members[k] = {"cid": enc(chat_id), "name": name[:30], "per_day": int(cfg["formats"].get("guest_per_day", 5)),
-                        "banner": False, "taste": "", "delivered": ""}
+                        "banner": bool(cfg["formats"].get("guest_banner", False)), "taste": "", "delivered": ""}
     return k
 
 
